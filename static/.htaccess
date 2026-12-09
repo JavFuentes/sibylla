@@ -23,4 +23,15 @@
   <FilesMatch "\.(png|ico|jpg|jpeg|svg|webmanifest|js|css)$">
     Header set Cache-Control "public, max-age=604800"
   </FilesMatch>
+  # Cabecera Link (RFC 8288): anuncia llms.txt, el resumen del sitio para
+  # agentes, sin que tengan que descargar y parsear el HTML. "describedby" es
+  # la relación registrada en IANA para "una descripción de este recurso".
+  <FilesMatch "\.html$">
+    Header set Link "</llms.txt>; rel=\"describedby\""
+  </FilesMatch>
 </IfModule>
+
+# Sin charset, el servidor manda los .txt como "text/plain" a secas y los
+# navegadores los leen en Windows-1252: los acentos de llms.txt saldrían rotos.
+# Todo lo que publica el sitio está en UTF-8.
+AddDefaultCharset UTF-8

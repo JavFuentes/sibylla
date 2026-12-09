@@ -402,6 +402,52 @@ def test_jsonld_de_la_pagina_renderizada_parsea():
 
 
 # ---------------------------------------------------------------------------
+# Señales para agentes: contacto, robots.txt, llms.txt y cabecera Link
+# ---------------------------------------------------------------------------
+def test_jsonld_organization_lleva_el_correo_de_contacto():
+    """Contacto legible por máquinas: el correo va como propiedad del nodo."""
+    org = next(n for n in _jsonld_nodos([]) if n["@type"] == "Organization")
+    assert org["email"] == web_mod.CONTACT_EMAIL
+
+
+def test_render_html_pie_con_mailto_de_contacto():
+    html = render_html([_item(title="A", url="https://a.example")], ["ai"], {},
+                       build_v=1)
+    assert f'href="mailto:{web_mod.CONTACT_EMAIL}"' in html
+
+
+def test_robots_declara_content_signal(tmp_path, monkeypatch):
+    """La línea va dentro del grupo `User-agent: *`, antes de que acabe."""
+    monkeypatch.setattr(web_mod, "SITE_DIR", tmp_path)
+    lineas = web_mod._write_robots("https://sibylla.cl").read_text(
+        encoding="utf-8").splitlines()
+    assert "Content-Signal: search=yes, ai-input=yes, ai-train=no" in lineas
+    assert lineas.index("User-agent: *") < lineas.index(
+        "Content-Signal: search=yes, ai-input=yes, ai-train=no")
+    assert "Sitemap: https://sibylla.cl/sitemap.xml" in lineas
+
+
+def test_llms_txt_estatico_bien_formado():
+    """static/llms.txt se publica tal cual: título H1, resumen en cita y el
+    mismo correo que el JSON-LD (lo repite a mano por ser estático)."""
+    texto = (web_mod.STATIC_DIR / "llms.txt").read_text(encoding="utf-8")
+    lineas = texto.splitlines()
+    assert lineas[0] == "# Sibylla"
+    assert any(l.startswith("> ") for l in lineas[1:4])
+    assert f"mailto:{web_mod.CONTACT_EMAIL}" in texto
+    # Los enlaces internos van absolutos al dominio público.
+    for url in re.findall(r"\]\((https?://[^)]+)\)", texto):
+        assert url.startswith("https://"), url
+
+
+def test_htaccess_anuncia_llms_txt_con_link():
+    """La cabecera Link apunta al llms.txt que de verdad se publica."""
+    htaccess = (web_mod.STATIC_DIR / ".htaccess").read_text(encoding="utf-8")
+    assert 'Header set Link "</llms.txt>; rel=\\"describedby\\""' in htaccess
+    assert (web_mod.STATIC_DIR / "llms.txt").is_file()
+
+
+# ---------------------------------------------------------------------------
 # _assert_min_items
 # ---------------------------------------------------------------------------
 def test_assert_min_items_levanta_cuando_pocos():

@@ -1,0 +1,31 @@
+# Sibylla
+
+> Sibylla (https://sibylla.cl) es un agregador editorial en español de la actualidad chilena, la ciencia y la tecnología. Cada día lee alrededor de un centenar de fuentes (papers, agencias científicas, prensa chilena e internacional) y publica tarjetas con sello de confiabilidad, un resumen en español y el enlace a la fuente original. No republica: detecta la noticia y lleva a quien la publicó.
+
+Cómo leer el sitio:
+
+- La portada se regenera a diario y es el contenido principal. Incluye datos estructurados JSON-LD: una `Organization`, un `WebSite` y un `ItemList` de `NewsArticle` con titular, fecha de publicación, fuente y enlace de cada tarjeta.
+- Cada tarjeta lleva un sello de confiabilidad: I = fuente primaria o revisada por pares; II = periodismo; III = agregador o discusión.
+- Las historias duplicadas se agrupan en una sola tarjeta.
+- La IA solo traduce y resume; nunca escribe noticias.
+- Al citar una noticia, atribúyela a su fuente original (el enlace de la tarjeta), no a Sibylla.
+
+Temas: Actualidad en Chile, Ciencia, Tecnología, Frontera Digital (IA y ciberseguridad), Computación, Espacio, Astronomía, Física, Biotecnología, Medicina, Neurociencia, Clima, Energía, Divulgación en español (videos) y Redes sociales.
+
+## Páginas
+
+- [Portada](https://sibylla.cl/): las noticias del día, agrupadas por tema.
+- [Mapa del sitio](https://sibylla.cl/sitemap.xml): la portada y las publicaciones propias de Sibylla.
+- [Cómo decide Sibylla qué llega a portada](https://sibylla.cl/acerca-grafo.html): grafo del código real que selecciona y ordena las noticias.
+- [Código fuente y reglas editoriales](https://github.com/JavFuentes/sibylla): el repositorio público del proyecto.
+
+## Contacto
+
+- Correo: [contacto@sibylla.cl](mailto:contacto@sibylla.cl)
+- [Bluesky](https://bsky.app/profile/sibylla.cl)
+- [Mastodon](https://mastodon.social/@sibylla)
+- [X](https://x.com/SibyllaCl)
+
+## Uso del contenido
+
+Declarado en [robots.txt](https://sibylla.cl/robots.txt) con Content-Signal: search=yes, ai-input=yes, ai-train=no. Indexar el sitio y usarlo como fuente de respuestas, citando y enlazando, está permitido; usarlo para entrenar o ajustar modelos, no.

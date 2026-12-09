@@ -647,6 +647,7 @@
   .correo-borrar{ display:block; margin:12px auto 0; border:0; background:none; color:var(--tenue);
     text-decoration:underline; cursor:pointer; font-family:inherit; }
   #pie-boletin{ color:var(--oro-claro); text-underline-offset:3px; }
+  #pie-contacto{ color:inherit; text-underline-offset:3px; }
 
   .sello{ width:30px; height:30px; flex:none; border-radius:50%; display:grid; place-items:center;
     font-family:'Cinzel',serif; font-size:.72rem; }
@@ -1087,6 +1088,8 @@
     </div>
     <p class="lema">{{ t.footer_motto }}</p>
     <p class="lema"><a href="?boletin=temas" id="pie-boletin">{{ t.news_footer_link }}</a></p>
+    {# Contacto como enlace mailto: legible para personas y para agentes. #}
+    {% if contact_email %}<p class="lema"><a href="mailto:{{ contact_email }}" id="pie-contacto">{{ contact_email }}</a></p>{% endif %}
   </div>
 </footer>
 

@@ -43,6 +43,11 @@ TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
 SITE_DIR = ROOT / "web"  # salida: web/{index,es,en,it,pt}.html
 STATIC_DIR = ROOT / "static"  # assets a publicar tal cual (favicons, manifest, iconos)
 
+# Buzón público de contacto. Va en el JSON-LD (Organization.email) y en el pie de
+# la portada. static/llms.txt lo repite a mano porque es un archivo estático; un
+# test comprueba que ambos coincidan.
+CONTACT_EMAIL = "contacto@sibylla.cl"
+
 # Etiqueta del idioma en su propia lengua (mayúsculas, para el selector).
 LANG_LABELS = {"es": "ESPAÑOL", "en": "ENGLISH", "it": "ITALIANO", "pt": "PORTUGUÊS"}
 # El sitio es monolingüe (español, enfocado en Chile). Se mantiene como lista
@@ -742,6 +747,9 @@ def _render_jsonld(site_url: str, description: str,
         "url": site_url,
         "description": description,
         "logo": f"{site_url}/icon-512.png",
+        # Contacto legible por máquinas: un correo pintado en una imagen o
+        # escondido tras un formulario es invisible para buscadores y agentes.
+        "email": CONTACT_EMAIL,
     }
     perfiles = [u for u in (_perfil_publico(a.get("network", ""), a.get("handle", ""))
                             for a in (house_accounts or [])) if u]
@@ -1267,6 +1275,7 @@ def build_context(items: list[NewsItem], topics: list[str], meta: dict,
         "og_locale": og_locale,
         "google_verification": google_verification,
         "jsonld": jsonld,
+        "contact_email": CONTACT_EMAIL,
     }
 
 
@@ -1399,9 +1408,21 @@ def _copy_static_assets() -> list[Path]:
 
 
 def _write_robots(site_url: str) -> Path:
-    """Escribe web/robots.txt."""
+    """Escribe web/robots.txt.
+
+    Incluye la línea `Content-Signal` (https://contentsignals.org/), que declara
+    para qué se permite usar el contenido:
+      search=yes   -> indexarlo y mostrar enlaces y extractos en buscadores.
+      ai-input=yes -> usarlo como fuente de respuestas de IA (RAG, búsqueda).
+      ai-train=no  -> no entrenar ni ajustar modelos con él.
+    Sibylla enlaza a la fuente original en vez de republicar: que la encuentren
+    y la citen le conviene; servir de corpus de entrenamiento, no. Es una
+    declaración, no un bloqueo: ningún crawler está obligado a respetarla.
+    """
     content = (
+        "# Content signals: https://contentsignals.org/\n"
         "User-agent: *\n"
+        "Content-Signal: search=yes, ai-input=yes, ai-train=no\n"
         "Allow: /\n"
         f"Sitemap: {site_url}/sitemap.xml\n"
     )
