@@ -5,6 +5,7 @@ fechas), _agrupar (orden y "otros" al final), y _assert_min_items.
 """
 
 import json
+import re
 from datetime import datetime, timezone
 
 import pytest
@@ -312,13 +313,67 @@ def test_es_espanol_sin_registro_legible(monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# _render_jsonld (datePublished en ISO 8601, como exige schema.org)
+# _render_jsonld (JSON válido, Organization + sameAs, fechas ISO 8601)
 # ---------------------------------------------------------------------------
+def _jsonld_nodos(cards, house_accounts=None):
+    """Parsea el bloque como lo hace un cliente: el array entero de la página."""
+    bloque = web_mod._render_jsonld("https://sibylla.cl", "desc", cards, "es",
+                                    house_accounts)
+    return json.loads(f"[{bloque}]")
+
+
 def _jsonld_articles(cards):
-    """Devuelve los NewsArticle del bloque ItemList ya parseados."""
-    bloques = web_mod._render_jsonld("https://sibylla.cl", "desc", cards, "es").split("\n")
-    lista = json.loads(bloques[1])
+    """Devuelve los NewsArticle del nodo ItemList ya parseados."""
+    lista = next(n for n in _jsonld_nodos(cards) if n["@type"] == "ItemList")
     return [e["item"] for e in lista["itemListElement"]]
+
+
+def test_jsonld_el_array_completo_es_json_valido():
+    """Los nodos van separados por coma: sin ella el array entero es inválido."""
+    cards = [_tarjeta(_item(published=FECHA), MESES_ES, NO_DATE_ES)]
+    assert [n["@type"] for n in _jsonld_nodos(cards)] == [
+        "Organization", "WebSite", "ItemList"]
+
+
+def test_jsonld_organization_enlaza_las_cuentas_propias():
+    """El sameAs se arma desde `social.house_accounts` de config/sources.yaml."""
+    cuentas = [{"network": "bluesky", "handle": "sibylla.cl"},
+               {"network": "mastodon", "handle": "@sibylla@mastodon.social"},
+               {"network": "x", "handle": "SibyllaCl"}]
+    assert _jsonld_nodos([], cuentas)[0]["sameAs"] == [
+        "https://bsky.app/profile/sibylla.cl",
+        "https://mastodon.social/@sibylla",
+        "https://x.com/SibyllaCl"]
+
+
+def test_jsonld_omite_sameas_sin_cuentas():
+    """Sin cuentas conocidas no se emite un sameAs vacío."""
+    assert "sameAs" not in _jsonld_nodos([], [])[0]
+
+
+def test_jsonld_ignora_una_cuenta_con_handle_ilegible():
+    """Un handle que no sigue el formato de su red se salta, no rompe el bloque."""
+    cuentas = [{"network": "mastodon", "handle": "sibylla"},
+               {"network": "x", "handle": "SibyllaCl"}]
+    assert _jsonld_nodos([], cuentas)[0]["sameAs"] == ["https://x.com/SibyllaCl"]
+
+
+def test_jsonld_website_atribuye_a_la_organization():
+    """El WebSite apunta por @id al nodo que identifica a Sibylla."""
+    nodos = _jsonld_nodos([])
+    assert nodos[1]["publisher"]["@id"] == nodos[0]["@id"]
+
+
+def test_jsonld_escapa_el_cierre_de_script():
+    """Defensa en profundidad: un '</script>' en un titular cerraría el bloque
+    antes de tiempo. `_tarjeta` ya limpia el HTML del título, así que aquí se le
+    pasa a la función la tarjeta cruda que consume, sin pasar por el saneado."""
+    card = {"title": "Hola </script> adios", "url": "https://a.example",
+            "source_name": "Fuente", "snippet": "", "image": "", "published": ""}
+    bloque = web_mod._render_jsonld("https://sibylla.cl", "desc", [card], "es")
+    assert "</script>" not in bloque
+    lista = next(n for n in json.loads(f"[{bloque}]") if n["@type"] == "ItemList")
+    assert lista["itemListElement"][0]["item"]["headline"] == "Hola </script> adios"
 
 
 def test_jsonld_date_published_en_iso():
@@ -331,6 +386,19 @@ def test_jsonld_omite_date_published_sin_fecha():
     """Sin fecha conocida se omite la propiedad, en vez de emitir una inválida."""
     card = _tarjeta(_item(published=None), MESES_ES, NO_DATE_ES)
     assert "datePublished" not in _jsonld_articles([card])[0]
+
+
+def test_jsonld_de_la_pagina_renderizada_parsea():
+    """Regresión del bug servido en producción: el autoescape de Jinja convertía
+    cada comilla en `&#34;` y, como dentro de un <script> las entidades HTML no
+    se decodifican, el JSON-LD era basura. Por eso hay que parsear la PÁGINA
+    renderizada, no solo la salida de la función."""
+    html = render_html([_item(title="A", url="https://a.example")], ["ai"], {},
+                       build_v=1)
+    bloque = re.search(r'<script type="application/ld\+json">(.*?)</script>',
+                       html, re.S).group(1)
+    tipos = [n["@type"] for n in json.loads(bloque)]
+    assert "Organization" in tipos and "ItemList" in tipos
 
 
 # ---------------------------------------------------------------------------

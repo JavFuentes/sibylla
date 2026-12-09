@@ -102,9 +102,12 @@
 <meta name="twitter:title" content="{{ t.page_title }}">
 {% if meta_description %}<meta name="twitter:description" content="{{ meta_description }}">{% endif %}
 <meta name="twitter:image" content="{{ site_url }}/icon-512.png">
+{# `|safe`: el JSON-LD ya viene serializado por json.dumps en web.py. Sin esto
+   el autoescape de Jinja convierte cada comilla en `&#34;` y, como dentro de un
+   <script> las entidades HTML no se decodifican, el bloque queda inválido. #}
 <script type="application/ld+json">
 [
-{{ jsonld }}
+{{ jsonld|safe }}
 ]
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">

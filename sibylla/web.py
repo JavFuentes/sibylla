@@ -694,56 +694,104 @@ def _agrupar(items: list[NewsItem], topics: list[str],
     return grupos
 
 
+# Perfiles públicos de las cuentas propias, para `sameAs`. Los handles viven en
+# config/sources.yaml (`social.house_accounts`), así que añadir una cuenta allí
+# la publica aquí sin tocar este módulo.
+def _perfil_publico(network: str, handle: str) -> str:
+    """URL del perfil propio en una red. Cadena vacía si no se sabe armarla."""
+    h = (handle or "").strip()
+    if not h:
+        return ""
+    if network == "bluesky":
+        return f"https://bsky.app/profile/{h.lstrip('@')}"
+    if network == "mastodon":
+        # "@usuario@instancia" -> "https://instancia/@usuario"
+        partes = h.lstrip("@").split("@")
+        if len(partes) == 2 and all(partes):
+            return f"https://{partes[1]}/@{partes[0]}"
+        return ""
+    if network == "x":
+        return f"https://x.com/{h.lstrip('@')}"
+    return ""
+
+
 def _render_jsonld(site_url: str, description: str,
-                   cards: list[dict], lang: str) -> str:
-    """Genera un bloque JSON-LD con WebSite + ItemList (NewsArticle)."""
+                   cards: list[dict], lang: str,
+                   house_accounts: list[dict] | None = None) -> str:
+    """Genera el JSON-LD de la portada: Organization + WebSite + ItemList.
+
+    Devuelve los nodos serializados y separados por COMA, listos para ir dentro
+    del `[...]` de la plantilla, que debe pintarlos con `|safe`: el autoescape
+    de Jinja convierte las comillas en `&#34;` y, como dentro de un <script> las
+    entidades HTML no se decodifican, eso deja el bloque entero inválido.
+
+    Se serializa con json.dumps en vez de concatenar cadenas a mano: el escapado
+    artesanal anterior no cubría los caracteres de control.
+    """
     import json as _json
 
-    def esc(s: str) -> str:
-        return (s or "").replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ")
+    org_id = f"{site_url}/#organizacion"
 
-    partes: list[str] = []
+    # Organization: quién publica. Es el nodo que identifica a Sibylla como
+    # entidad, y el que enlaza sus perfiles propios vía sameAs.
+    org: dict = {
+        "@context": "https://schema.org",
+        "@type": "Organization",
+        "@id": org_id,
+        "name": "Sibylla",
+        "url": site_url,
+        "description": description,
+        "logo": f"{site_url}/icon-512.png",
+    }
+    perfiles = [u for u in (_perfil_publico(a.get("network", ""), a.get("handle", ""))
+                            for a in (house_accounts or [])) if u]
+    if perfiles:
+        org["sameAs"] = perfiles
 
-    # WebSite.
-    partes.append(
-        '{"@context":"https://schema.org","@type":"WebSite",'
-        f'"name":"Sibylla","url":"{site_url}","description":"{esc(description)}",'
-        f'"inLanguage":"{lang}"'
-        '}'
-    )
+    # WebSite: el sitio, atribuido por @id a la Organization de arriba.
+    nodos: list[dict] = [org, {
+        "@context": "https://schema.org",
+        "@type": "WebSite",
+        "name": "Sibylla",
+        "url": site_url,
+        "description": description,
+        "inLanguage": lang,
+        "publisher": {"@id": org_id},
+    }]
 
     # ItemList con NewsArticle incrustados.
     if cards:
-        items_json: list[str] = []
+        items: list[dict] = []
         for i, c in enumerate(cards, start=1):
+            art: dict = {"@type": "NewsArticle", "headline": c.get("title") or ""}
+            if c.get("url"):
+                art["url"] = c["url"]
             # schema.org exige ISO 8601. `date` es el texto de presentación
             # ("24 ago 2026"), que no es una fecha válida; `published` sí lo es.
             # Sin fecha conocida se omite la propiedad en vez de emitir una
             # inválida.
-            fecha_iso = str(c.get("published") or "")
-            publicada = f'"datePublished":"{esc(fecha_iso)}",' if fecha_iso else ""
-            item = (
-                '{"@type":"ListItem","position":' + str(i) + ','
-                '"item":{"@type":"NewsArticle",'
-                f'"headline":"{esc(c["title"])}",'
-                f'"url":"{esc(c["url"])}",'
-                f'{publicada}'
-                '"sourceOrganization":{"@type":"Organization",'
-                f'"name":"{esc(c["source_name"])}"'
-                '},'
-                f'"description":"{esc(c["snippet"])}"'
-            )
+            if c.get("published"):
+                art["datePublished"] = str(c["published"])
+            if c.get("source_name"):
+                art["sourceOrganization"] = {"@type": "Organization",
+                                             "name": c["source_name"]}
+            if c.get("snippet"):
+                art["description"] = c["snippet"]
             if c.get("image"):
-                item += f',"image":"{esc(c["image"])}"'
-            item += "}}"
-            items_json.append(item)
-        partes.append(
-            '{"@context":"https://schema.org","@type":"ItemList",'
-            f'"itemListElement":[{",".join(items_json)}]'
-            '}'
-        )
+                art["image"] = c["image"]
+            items.append({"@type": "ListItem", "position": i, "item": art})
+        nodos.append({
+            "@context": "https://schema.org",
+            "@type": "ItemList",
+            "itemListElement": items,
+        })
 
-    return "\n".join(partes)
+    # `<` escapado: un "</script>" dentro de un titular cerraría el bloque antes
+    # de tiempo. En JSON un `<` solo puede aparecer dentro de una cadena, donde
+    # `\u003c` es equivalente, así que sustituirlo en la salida ya
+    # serializada es seguro.
+    return ",\n".join(_json.dumps(n, ensure_ascii=False)
+                      for n in nodos).replace("<", "\\u003c")
 
 
 def _build_stellar_titles(
@@ -1178,12 +1226,20 @@ def build_context(items: list[NewsItem], topics: list[str], meta: dict,
     og_locale = OG_LOCALE.get(lang, f"{lang}_{lang.upper()}")
     google_verification = get_google_verification()
 
-    # JSON-LD WebSite + ItemList con todas las tarjetas visibles.
+    # JSON-LD Organization + WebSite + ItemList con todas las tarjetas visibles.
     all_cards: list[dict] = []
     for g in grupos:
         for c in g["cards"]:
             all_cards.append(c)
-    jsonld = _render_jsonld(site_url, meta_description, all_cards, lang)
+    # Cuentas propias para el `sameAs` de la Organization. Si la config no se
+    # puede leer, el JSON-LD sale igual, solo que sin perfiles enlazados.
+    try:
+        house_accounts = load_social_config().get("house_accounts", []) or []
+    except Exception as e:  # pragma: no cover - config ilegible
+        print(f"  ⚠ sameAs sin cuentas propias (config ilegible): {e}")
+        house_accounts = []
+    jsonld = _render_jsonld(site_url, meta_description, all_cards, lang,
+                            house_accounts)
 
     return {
         "lang": lang,
