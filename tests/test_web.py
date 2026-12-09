@@ -441,9 +441,13 @@ def test_llms_txt_estatico_bien_formado():
 
 
 def test_htaccess_anuncia_llms_txt_con_link():
-    """La cabecera Link apunta al llms.txt que de verdad se publica."""
+    """La cabecera Link apunta al llms.txt que de verdad se publica, y sin
+    comillas escapadas: el servidor de Hostinger las sirve con la barra
+    literal (`rel=\\"describedby\\"`), lo que deja la cabecera inválida."""
     htaccess = (web_mod.STATIC_DIR / ".htaccess").read_text(encoding="utf-8")
-    assert 'Header set Link "</llms.txt>; rel=\\"describedby\\""' in htaccess
+    lineas = [l.strip() for l in htaccess.splitlines()
+              if l.strip().startswith("Header set Link")]
+    assert lineas == ['Header set Link "</llms.txt>; rel=describedby"']
     assert (web_mod.STATIC_DIR / "llms.txt").is_file()
 
 

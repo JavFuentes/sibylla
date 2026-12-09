@@ -26,8 +26,11 @@
   # Cabecera Link (RFC 8288): anuncia llms.txt, el resumen del sitio para
   # agentes, sin que tengan que descargar y parsear el HTML. "describedby" es
   # la relación registrada en IANA para "una descripción de este recurso".
+  # Va SIN comillas internas (RFC 8288 admite un token como valor): el
+  # servidor de Hostinger no quita el escape de `\"` como Apache y servía la
+  # cabecera con las barras literales, `rel=\"describedby\"`, que no es válida.
   <FilesMatch "\.html$">
-    Header set Link "</llms.txt>; rel=\"describedby\""
+    Header set Link "</llms.txt>; rel=describedby"
   </FilesMatch>
 </IfModule>
 
