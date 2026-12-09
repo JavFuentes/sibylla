@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<!-- Página estática: se publica tal cual desde static/. Si cambia qué datos
+     recoge el sitio (firestore.rules, static/social.js, el boletín), hay que
+     actualizar este texto y su fecha. -->
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="96x96" href="favicon-96x96.png">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="manifest" href="site.webmanifest">
+<meta name="theme-color" content="#080B14">
+<title>Privacidad · Sibylla</title>
+<meta name="description" content="Qué datos recoge Sibylla, para qué, dónde se guardan y qué puedes borrar tú.">
+<meta name="robots" content="index, follow">
+<link rel="canonical" href="https://sibylla.cl/privacidad.html">
+<meta property="og:title" content="Privacidad · Sibylla">
+<meta property="og:url" content="https://sibylla.cl/privacidad.html">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="es_CL">
+<meta property="og:site_name" content="Sibylla">
+<meta property="og:image" content="https://sibylla.cl/icon-512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --obsidiana:#080B14; --panel:rgba(20,27,46,.55); --panel-borde:rgba(217,184,95,.22);
+    --marfil:#ECE4D2; --marfil-2:#C3BCA9; --tenue:#8E8979;
+    --oro:#D9B85F; --oro-claro:#F2DD93; --radio:14px;
+  }
+  *{ box-sizing:border-box; }
+  body{ margin:0; font-family:'Inter',system-ui,sans-serif; color:var(--marfil);
+    background:var(--obsidiana); -webkit-font-smoothing:antialiased; line-height:1.7; }
+  .cielo{ position:fixed; inset:0; z-index:-1;
+    background:
+      radial-gradient(1100px 620px at 50% -8%, rgba(94,230,224,.10), transparent 60%),
+      radial-gradient(820px 520px at 82% 6%, rgba(217,184,95,.08), transparent 55%),
+      linear-gradient(180deg,#080B14, #0B1020 42%, #070A12); }
+  .contenedor{ max-width:760px; margin:0 auto; padding:32px 22px 80px; }
+  .volver{ display:inline-flex; align-items:center; gap:6px; color:var(--marfil-2);
+    text-decoration:none; font-size:.92rem; border:1px solid var(--panel-borde);
+    padding:8px 14px; border-radius:999px; transition:color .2s,border-color .2s; }
+  .volver:hover{ color:var(--oro-claro); border-color:rgba(242,221,147,.6); }
+  article{ margin-top:26px; background:var(--panel); border:1px solid var(--panel-borde);
+    border-radius:var(--radio); padding:34px 38px; }
+  h1{ font-family:'Cormorant Garamond',serif; font-weight:600;
+    font-size:clamp(1.8rem,4vw,2.6rem); line-height:1.2; margin:0 0 6px; }
+  .fecha{ color:var(--tenue); font-size:.88rem; margin:0 0 22px; }
+  .resumen{ font-family:'Cormorant Garamond',serif; font-style:italic; font-size:1.2rem;
+    color:var(--marfil-2); margin:0 0 10px; border-left:2px solid var(--oro); padding:4px 0 4px 18px; }
+  h2{ font-family:'Cormorant Garamond',serif; font-weight:600; font-size:1.45rem;
+    color:var(--oro-claro); margin:34px 0 8px; }
+  p, li{ font-size:1rem; color:var(--marfil); }
+  ul{ padding-left:20px; }
+  li{ margin:6px 0; }
+  a{ color:var(--oro-claro); text-underline-offset:3px; }
+  code{ font-size:.88em; color:var(--marfil-2); }
+  .pie{ margin-top:40px; padding-top:22px; border-top:1px solid var(--panel-borde);
+    display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
+  .pie .marca{ font-family:'Cormorant Garamond',serif; font-style:italic; color:var(--tenue); }
+  .pie .marca b{ font-style:normal; color:var(--oro); font-weight:600; }
+  @media (max-width:560px){ article{ padding:26px 20px; } .contenedor{ padding:24px 16px 60px; } }
+</style>
+</head>
+<body>
+<div class="cielo" aria-hidden="true"></div>
+<main class="contenedor">
+  <a class="volver" href="index.html">← Volver al inicio</a>
+  <article>
+    <h1>Privacidad</h1>
+    <p class="fecha">Última actualización: 9 de diciembre de 2026</p>
+    <p class="resumen">Para leer Sibylla no necesitas crear una cuenta. Solo si decides votar, comentar o recibir el boletín guardamos lo imprescindible para hacerlo, y nada se vende ni se usa para publicidad.</p>
+
+    <h2>Quién responde</h2>
+    <p>Sibylla es un proyecto independiente publicado en <a href="https://sibylla.cl/">sibylla.cl</a>. Para preguntas sobre tus datos, escribe a <a href="mailto:contacto@sibylla.cl">contacto@sibylla.cl</a>.</p>
+
+    <h2>Si solo lees</h2>
+    <ul>
+      <li><strong>Sin cookies propias, sin analítica y sin publicidad.</strong> Sibylla no usa herramientas de medición de audiencia ni anuncios.</li>
+      <li><strong>Tus preferencias se quedan en tu navegador.</strong> Los temas que eliges, el modo de visualización y las tarjetas que ya leíste se guardan en el almacenamiento local de tu navegador (<code>localStorage</code>), no en nuestros servidores. Puedes borrarlos limpiando los datos del sitio en tu navegador.</li>
+      <li><strong>Registros del servidor.</strong> Como cualquier sitio web, el servidor de alojamiento (Hostinger) registra datos técnicos de cada visita, como la dirección IP y el navegador, para funcionar y protegerse de abusos.</li>
+      <li><strong>Servicios de terceros que carga la página.</strong> Las tipografías vienen de Google Fonts; las funciones sociales cargan Firebase (de Google) y, para distinguir personas de bots, Google reCAPTCHA. Por eso tu navegador se conecta a servidores de Google, que reciben tu dirección IP.</li>
+      <li><strong>Imágenes de las noticias.</strong> Las imágenes de las tarjetas se cargan directamente desde el sitio de cada fuente, y las miniaturas de los videos desde YouTube, así que esos sitios también reciben tu dirección IP al mostrarlas. El reproductor de YouTube usa su modo de privacidad mejorada (<code>youtube-nocookie.com</code>) y solo se carga cuando decides reproducir un video.</li>
+    </ul>
+
+    <h2>Si creas una cuenta</h2>
+    <p>Las cuentas sirven para votar, comentar y recibir el boletín. Se gestionan con Firebase Authentication, de Google. Puedes entrar con tu cuenta de Google o con correo y contraseña; la contraseña la gestiona Firebase y Sibylla nunca la ve. Tu sesión se recuerda en el almacenamiento de tu navegador hasta que cierres sesión.</p>
+    <ul>
+      <li><strong>Datos de la cuenta:</strong> tu correo, tu nombre público y un identificador interno. Si entras con Google, también tu nombre y foto de perfil de Google; la foto solo se te muestra a ti, en el menú de tu sesión.</li>
+      <li><strong>Nombre público:</strong> es el nombre de tu cuenta de Google, o el apodo que elijas. Aparece junto a tus comentarios. Puedes cambiarlo una vez cada 30 días.</li>
+      <li><strong>Votos:</strong> se guardan con la tarjeta, el sentido del voto, la fecha y el identificador interno de tu cuenta, no con tu nombre ni tu correo. Puedes quitar un voto cuando quieras. Ten en cuenta que ese identificador es técnicamente visible y que también acompaña a tus comentarios, así que alguien con conocimientos técnicos podría relacionar tus votos con tu nombre público si has comentado.</li>
+      <li><strong>Comentarios:</strong> son públicos y muestran tu nombre público, el texto y la fecha. Puedes borrar los tuyos. Si un comentario ya tiene respuestas, se borran su texto y tu nombre, pero queda el hueco en el hilo para que las respuestas sigan teniendo sentido.</li>
+      <li><strong>Reportes:</strong> si reportas un comentario, se guarda quién lo reportó para evitar reportes repetidos. No es público.</li>
+      <li><strong>Límites de uso:</strong> se guardan las fechas de tu último voto, comentario y reporte, y cuántos comentarios llevas en el día, para frenar el spam.</li>
+    </ul>
+
+    <h2>Si te suscribes al boletín</h2>
+    <p>Guardamos tu correo, los temas que elegiste y las fechas de alta y de último cambio, y te enviamos el boletín desde <code>noticias@sibylla.cl</code>. Cada correo trae un enlace para darte de baja. También puedes pausar la suscripción o borrarla por completo desde el sitio.</p>
+
+    <h2>Para qué se usan</h2>
+    <p>Solo para hacer funcionar lo que pediste: mostrar tus votos y comentarios, frenar abusos y enviarte el boletín. No vendemos ni cedemos tus datos, no los usamos para publicidad ni para perfilarte, y no los usamos para entrenar modelos de inteligencia artificial.</p>
+
+    <h2>Dónde se guardan</h2>
+    <p>Las cuentas, los votos, los comentarios y las suscripciones se guardan en Firebase, un servicio de Google, que puede almacenarlos en servidores fuera de Chile. El sitio se aloja en Hostinger.</p>
+
+    <h2>Qué puedes borrar tú</h2>
+    <p>Desde el sitio puedes quitar tus votos, borrar tus comentarios, cambiar tu nombre público y pausar o borrar tu suscripción al boletín. El sitio no tiene una opción para borrar la cuenta completa.</p>
+
+    <div class="pie">
+      <span class="marca"><b>Sibylla</b> · No republica: detecta la noticia y enlaza a la fuente original.</span>
+      <a class="volver" href="index.html">← Volver al inicio</a>
+    </div>
+  </article>
+</main>
+</body>
+</html>

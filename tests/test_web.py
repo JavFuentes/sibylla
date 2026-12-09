@@ -440,6 +440,19 @@ def test_llms_txt_estatico_bien_formado():
         assert url.startswith("https://"), url
 
 
+def test_pagina_de_privacidad_publicada_y_enlazada():
+    """privacidad.html vive en static/ (se publica sola), entra al sitemap, la
+    enlaza el pie de la portada y da el mismo correo de contacto."""
+    for p in web_mod.PAGINAS_ESTATICAS_INDEXABLES:
+        assert (web_mod.STATIC_DIR / p).is_file(), p
+    pagina = (web_mod.STATIC_DIR / "privacidad.html").read_text(encoding="utf-8")
+    assert f"mailto:{web_mod.CONTACT_EMAIL}" in pagina
+    assert '<link rel="canonical" href="https://sibylla.cl/privacidad.html">' in pagina
+    html = render_html([_item(title="A", url="https://a.example")], ["ai"], {},
+                       build_v=1)
+    assert 'href="privacidad.html"' in html
+
+
 def test_htaccess_anuncia_llms_txt_con_link():
     """La cabecera Link apunta al llms.txt que de verdad se publica, y sin
     comillas escapadas: el servidor de Hostinger las sirve con la barra

@@ -18,6 +18,7 @@ Temas: Actualidad en Chile, Ciencia, Tecnología, Frontera Digital (IA y ciberse
 - [Mapa del sitio](https://sibylla.cl/sitemap.xml): la portada y las publicaciones propias de Sibylla.
 - [Cómo decide Sibylla qué llega a portada](https://sibylla.cl/acerca-grafo.html): grafo del código real que selecciona y ordena las noticias.
 - [Código fuente y reglas editoriales](https://github.com/JavFuentes/sibylla): el repositorio público del proyecto.
+- [Privacidad](https://sibylla.cl/privacidad.html): qué datos recoge el sitio y para qué.
 
 ## Contacto
 

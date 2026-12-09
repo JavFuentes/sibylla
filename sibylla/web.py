@@ -48,6 +48,9 @@ STATIC_DIR = ROOT / "static"  # assets a publicar tal cual (favicons, manifest, 
 # test comprueba que ambos coincidan.
 CONTACT_EMAIL = "contacto@sibylla.cl"
 
+# Páginas de static/ que entran en sitemap.xml (las demás son assets).
+PAGINAS_ESTATICAS_INDEXABLES = ("privacidad.html",)
+
 # Etiqueta del idioma en su propia lengua (mayúsculas, para el selector).
 LANG_LABELS = {"es": "ESPAÑOL", "en": "ENGLISH", "it": "ITALIANO", "pt": "PORTUGUÊS"}
 # El sitio es monolingüe (español, enfocado en Chile). Se mantiene como lista
@@ -1683,6 +1686,10 @@ def build_all_sites(items: list[NewsItem], topics: list[str], meta: dict,
 
     # Archivos SEO auxiliares.
     paths.append(_write_robots(site_url))
-    paths.append(_write_sitemap(site_url, ahora.strftime("%Y-%m-%d"), pub_locs))
+    # Páginas estáticas de static/ que conviene indexar (además de pub/).
+    paginas = [f"{site_url}/{p}" for p in PAGINAS_ESTATICAS_INDEXABLES
+               if (STATIC_DIR / p).is_file()]
+    paths.append(_write_sitemap(site_url, ahora.strftime("%Y-%m-%d"),
+                                pub_locs + paginas))
 
     return paths
