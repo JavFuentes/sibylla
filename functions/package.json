@@ -6,7 +6,8 @@
   },
   "main": "index.js",
   "scripts": {
-    "check": "node --check index.js && node --check seed.js && node --check backfill-hilos.js",
+    "check": "node --check index.js && node --check tarjetas.js && node --check seed.js && node --check backfill-hilos.js",
+    "test": "node --test tarjetas.test.js",
     "seed": "node seed.js"
   },
   "dependencies": {

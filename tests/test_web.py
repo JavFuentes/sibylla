@@ -649,6 +649,33 @@ def test_render_html_pulido_accesible_de_portada():
     assert 'Actualización atrasada' in html
 
 
+def test_tarjetas_votables_coincide_con_las_cartas_renderizadas():
+    items = [_item(title="A", url="https://a.example"), _item(title="B", url="https://b.example")]
+    html = render_html(items, ["ai"], {}, build_v=1)
+    cartas = set(re.findall(r'<article id="(n-[0-9a-f]{12})" class="carta"', html))
+
+    votables = web_mod._tarjetas_votables(html)
+
+    assert cartas and set(votables) == cartas
+    assert votables == sorted(votables)
+
+
+def test_tarjetas_votables_ignora_lo_que_no_es_un_id_de_tarjeta():
+    html = ('<span data-card="n-0123456789ab"></span><span data-card="n-0123456789ab"></span>'
+            '<div data-cards="n-ffffffffffff"></div><span data-card="n-XYZ"></span>'
+            '<span data-card="no-existe-esta-tarjeta"></span>')
+
+    assert web_mod._tarjetas_votables(html) == ["n-0123456789ab"]
+
+
+def test_write_tarjetas_vigentes_publica_la_lista(tmp_path, monkeypatch):
+    monkeypatch.setattr(web_mod, "SITE_DIR", tmp_path)
+
+    out = web_mod._write_tarjetas_vigentes('<span data-card="n-0123456789ab"></span>', 7)
+
+    assert out == tmp_path / "tarjetas-vigentes.json"
+    assert json.loads(out.read_text(encoding="utf-8")) == {"v": 7, "tarjetas": ["n-0123456789ab"]}
+
 def test_copy_static_assets_publica_acerca_grafo(tmp_path, monkeypatch):
     static_dir = tmp_path / "static"
     site_dir = tmp_path / "web"

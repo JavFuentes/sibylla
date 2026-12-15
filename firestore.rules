@@ -22,6 +22,14 @@ service cloud.firestore {
               && request.auth.token.premium == true) ? 25 : 5;
     }
 
+    // Id de tarjeta válido: `n-` + 12 hex, el formato de _card_id
+    // (sibylla/web.py). Corta ids basura; los inventados con el formato bueno
+    // los frena la Cloud Function, que no abre entradas en agregados/conteos
+    // para tarjetas fuera de web/tarjetas-vigentes.json.
+    function cardValida(card) {
+      return card is string && card.matches('^n-[0-9a-f]{12}$');
+    }
+
     // ¿El write cambia alguna de estas claves respecto al estado anterior?
     function cambio(claves) {
       return request.resource.data.diff(resource.data).affectedKeys().hasAny(claves);
@@ -38,9 +46,7 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['card', 'uid', 'value', 'ts'])
         && request.resource.data.uid == request.auth.uid
         && voteId == request.resource.data.card + '_' + request.auth.uid
-        && request.resource.data.card is string
-        && request.resource.data.card.size() >= 3
-        && request.resource.data.card.size() <= 64
+        && cardValida(request.resource.data.card)
         && request.resource.data.value in [1, -1]
         && request.resource.data.ts == request.time
         && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.lastVoteAt == request.time
@@ -73,9 +79,7 @@ service cloud.firestore {
         && request.auth.token.email_verified == true
         && request.resource.data.keys().hasOnly(['card', 'uid', 'autor', 'texto', 'ts', 'reportes', 'oculto', 'parent'])
         && request.resource.data.uid == request.auth.uid
-        && request.resource.data.card is string
-        && request.resource.data.card.size() >= 3
-        && request.resource.data.card.size() <= 64
+        && cardValida(request.resource.data.card)
         && request.resource.data.texto is string
         && request.resource.data.texto.size() >= 2
         && request.resource.data.texto.size() <= 240
@@ -188,6 +192,19 @@ service cloud.firestore {
                < request.time - duration.value(10, 's'));
     }
 
+    // Marcas por id: cada voto, comentario o
+    // reporte deja su propio id en users/{uid}. Todas las escrituras de un
+    // batch ven el mismo get() y el mismo getAfter(), así que una marca de
+    // tiempo sola limita por LOTE, no por escritura. Exigiendo
+    // getAfter(users).ultimoX == <id propio>, sólo una escritura del lote
+    // puede coincidir. Fase de transición: aquí se aceptan; las reglas de
+    // contenido las exigirán cuando el cliente nuevo lleve 24-48 h publicado.
+    function marcasValidas() {
+      return (!('ultimoVoto' in request.resource.data) || request.resource.data.ultimoVoto is string)
+        && (!('ultimoComentario' in request.resource.data) || request.resource.data.ultimoComentario is string)
+        && (!('ultimoReporte' in request.resource.data) || request.resource.data.ultimoReporte is string);
+    }
+
     // Marcas de tiempo para rate-limit y el contador diario de comentarios.
     // Solo el dueño escribe. Cada timestamp que cambie debe valer request.time.
     // El contador diario (comentariosDia/comentariosHoy) solo puede moverse
@@ -198,7 +215,8 @@ service cloud.firestore {
     match /users/{userId} {
       allow read: if request.auth != null && request.auth.uid == userId;
       allow create: if request.auth != null && request.auth.uid == userId
-        && request.resource.data.keys().hasOnly(['lastCommentAt', 'lastReportAt', 'lastNickChangeAt', 'comentariosDia', 'comentariosHoy', 'lastVoteAt'])
+        && request.resource.data.keys().hasOnly(['lastCommentAt', 'lastReportAt', 'lastNickChangeAt', 'comentariosDia', 'comentariosHoy', 'lastVoteAt', 'ultimoVoto', 'ultimoComentario', 'ultimoReporte'])
+        && marcasValidas()
         && (!('lastCommentAt' in request.resource.data) || request.resource.data.lastCommentAt == request.time)
         && (!('lastReportAt' in request.resource.data) || request.resource.data.lastReportAt == request.time)
         && (!('lastVoteAt' in request.resource.data) || request.resource.data.lastVoteAt == request.time)
@@ -209,7 +227,8 @@ service cloud.firestore {
                 && 'lastCommentAt' in request.resource.data
                 && request.resource.data.lastCommentAt == request.time));
       allow update: if request.auth != null && request.auth.uid == userId
-        && request.resource.data.keys().hasOnly(['lastCommentAt', 'lastReportAt', 'lastNickChangeAt', 'comentariosDia', 'comentariosHoy', 'lastVoteAt'])
+        && request.resource.data.keys().hasOnly(['lastCommentAt', 'lastReportAt', 'lastNickChangeAt', 'comentariosDia', 'comentariosHoy', 'lastVoteAt', 'ultimoVoto', 'ultimoComentario', 'ultimoReporte'])
+        && marcasValidas()
         && (!cambio(['lastCommentAt']) || request.resource.data.lastCommentAt == request.time)
         && (!cambio(['lastReportAt']) || request.resource.data.lastReportAt == request.time)
         && (!cambio(['lastVoteAt']) || request.resource.data.lastVoteAt == request.time)

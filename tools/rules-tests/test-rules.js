@@ -25,6 +25,11 @@ const {
 
 let env;
 
+// Ids de tarjeta con el formato real (`n-` + 12 hex, como _card_id en
+// sibylla/web.py): las reglas rechazan cualquier otro.
+const CARD = 'n-0123456789ab';
+const OTRA = 'n-ba9876543210';
+
 test.before(async () => {
   env = await initializeTestEnvironment({
     projectId: 'sibylla-rules-test',
@@ -58,7 +63,7 @@ function diaUtc() {
 async function seedComment(id = 'c1', data = {}) {
   await env.withSecurityRulesDisabled(async (ctx) => {
     await setDoc(doc(ctx.firestore(), 'comments', id), {
-      card: 'n-card', uid: 'author', autor: 'Autora', texto: 'hola',
+      card: CARD, uid: 'author', autor: 'Autora', texto: 'hola',
       ts: new Date(), reportes: 0, oculto: false, parent: null, ...data,
     });
   });
@@ -91,13 +96,14 @@ async function createComment(db, opts = {}) {
   } = opts;
   const batch = writeBatch(db);
   batch.set(doc(db, 'comments', id), {
-    card: 'n-card', uid, autor, texto, parent,
+    card: CARD, uid, autor, texto, parent,
     ts: serverTimestamp(), reportes: 0, oculto: false, ...extra,
   });
   batch.set(doc(db, 'users', uid), {
     lastCommentAt: serverTimestamp(),
     comentariosDia: dia,
     comentariosHoy: hoy,
+    ultimoComentario: id,
   }, { merge: true });
   await batch.commit();
 }
@@ -107,20 +113,20 @@ async function createVote(db, opts = {}) {
   const { commentId = 'c1', uid = 'alice', value = 1, extra = {} } = opts;
   const batch = writeBatch(db);
   batch.set(doc(db, 'commentVotes', `${commentId}_${uid}`), {
-    comment: commentId, card: 'n-card', uid, value, ts: serverTimestamp(), ...extra,
+    comment: commentId, card: CARD, uid, value, ts: serverTimestamp(), ...extra,
   });
-  batch.set(doc(db, 'users', uid), { lastVoteAt: serverTimestamp() }, { merge: true });
+  batch.set(doc(db, 'users', uid), { lastVoteAt: serverTimestamp(), ultimoVoto: `${commentId}_${uid}` }, { merge: true });
   await batch.commit();
 }
 
 // Voto de tarjeta en batch con users/{uid}.lastVoteAt (cooldown de 5 s).
 async function createCardVote(db, opts = {}) {
-  const { cardId = 'n-card', uid = 'alice', value = 1, extra = {} } = opts;
+  const { cardId = CARD, uid = 'alice', value = 1, extra = {} } = opts;
   const batch = writeBatch(db);
   batch.set(doc(db, 'votes', `${cardId}_${uid}`), {
     card: cardId, uid, value, ts: serverTimestamp(), ...extra,
   });
-  batch.set(doc(db, 'users', uid), { lastVoteAt: serverTimestamp() }, { merge: true });
+  batch.set(doc(db, 'users', uid), { lastVoteAt: serverTimestamp(), ultimoVoto: `${cardId}_${uid}` }, { merge: true });
   await batch.commit();
 }
 
@@ -138,7 +144,7 @@ test('crear comentario sin parent falla', async () => {
   const db = authed('alice', true, 'Alicia');
   const batch = writeBatch(db);
   batch.set(doc(db, 'comments', 'c1'), {
-    card: 'n-card', uid: 'alice', autor: 'Alicia', texto: 'comentario',
+    card: CARD, uid: 'alice', autor: 'Alicia', texto: 'comentario',
     ts: serverTimestamp(), reportes: 0, oculto: false,
   });
   batch.set(doc(db, 'users', 'alice'), {
@@ -164,7 +170,7 @@ test('query de comentarios raiz visibles funciona', async () => {
   const db = authed('reader');
   await assertSucceeds(getDocs(query(
     collection(db, 'comments'),
-    where('card', '==', 'n-card'),
+    where('card', '==', CARD),
     where('oculto', '==', false),
     where('parent', '==', null),
     orderBy('ts', 'desc'),
@@ -190,7 +196,7 @@ test('responder a padre inexistente falla', async () => {
 });
 
 test('responder con card distinta a la raiz falla', async () => {
-  await seedComment('root', { card: 'n-other' });
+  await seedComment('root', { card: OTRA });
   const db = authed('alice', true, 'Alicia');
   await assertFails(createComment(db, { id: 'reply', parent: 'root' }));
 });
@@ -243,7 +249,7 @@ test('autor no puede reportarse', async () => {
     const cref = doc(db, 'comments', 'c1');
     tx.update(cref, { reportes: 1, oculto: false });
     tx.set(doc(db, 'reports', 'c1_author'), { comment: 'c1', uid: 'author', ts: serverTimestamp() });
-    tx.set(doc(db, 'users', 'author'), { lastReportAt: serverTimestamp() }, { merge: true });
+    tx.set(doc(db, 'users', 'author'), { lastReportAt: serverTimestamp(), ultimoReporte: 'c1_author' }, { merge: true });
   }));
 });
 
@@ -260,7 +266,7 @@ test('tercer reporte oculta comentario', async () => {
     const cref = doc(db, 'comments', 'c1');
     tx.update(cref, { reportes: 3, oculto: true });
     tx.set(doc(db, 'reports', 'c1_reporter'), { comment: 'c1', uid: 'reporter', ts: serverTimestamp() });
-    tx.set(doc(db, 'users', 'reporter'), { lastReportAt: serverTimestamp() }, { merge: true });
+    tx.set(doc(db, 'users', 'reporter'), { lastReportAt: serverTimestamp(), ultimoReporte: 'c1_reporter' }, { merge: true });
   }));
   await env.withSecurityRulesDisabled(async (ctx) => {
     const snap = await getDoc(doc(ctx.firestore(), 'comments', 'c1'));
@@ -278,7 +284,7 @@ test('reportar dos veces falla el segundo', async () => {
     const cref = doc(db, 'comments', 'c1');
     tx.update(cref, { reportes: 1, oculto: false });
     tx.set(doc(db, 'reports', 'c1_reporter'), { comment: 'c1', uid: 'reporter', ts: serverTimestamp() });
-    tx.set(doc(db, 'users', 'reporter'), { lastReportAt: serverTimestamp() }, { merge: true });
+    tx.set(doc(db, 'users', 'reporter'), { lastReportAt: serverTimestamp(), ultimoReporte: 'c1_reporter' }, { merge: true });
   }));
 });
 
@@ -292,7 +298,7 @@ test('votar comentario exige id propio y value valido', async () => {
   await seedComment('c1');
   const db = authed('alice', true, 'Alicia');
   await assertFails(setDoc(doc(db, 'commentVotes', 'c1_bob'), {
-    comment: 'c1', card: 'n-card', uid: 'alice', value: 1, ts: serverTimestamp(),
+    comment: 'c1', card: CARD, uid: 'alice', value: 1, ts: serverTimestamp(),
   }));
   await assertFails(createVote(db, { commentId: 'c1', uid: 'alice', value: 2 }));
 });
@@ -301,7 +307,7 @@ test('votar comentario inexistente o de otra card falla', async () => {
   await seedComment('c1');
   const db = authed('alice', true, 'Alicia');
   await assertFails(createVote(db, { commentId: 'missing', uid: 'alice' }));
-  await assertFails(createVote(db, { commentId: 'c1', uid: 'alice', extra: { card: 'n-other' } }));
+  await assertFails(createVote(db, { commentId: 'c1', uid: 'alice', extra: { card: OTRA } }));
 });
 
 test('actualizar voto de comentario a >5 s funciona y borrar siempre funciona', async () => {
@@ -309,7 +315,7 @@ test('actualizar voto de comentario a >5 s funciona y borrar siempre funciona', 
   // Siembra un voto previo y lastVoteAt hace 6 s (fuera del cooldown).
   await env.withSecurityRulesDisabled(async (ctx) => {
     await setDoc(doc(ctx.firestore(), 'commentVotes', 'c1_alice'), {
-      comment: 'c1', card: 'n-card', uid: 'alice', value: 1, ts: new Date(Date.now() - 6000),
+      comment: 'c1', card: CARD, uid: 'alice', value: 1, ts: new Date(Date.now() - 6000),
     });
   });
   await seedLastVoteAt('alice', new Date(Date.now() - 6000));
@@ -317,12 +323,12 @@ test('actualizar voto de comentario a >5 s funciona y borrar siempre funciona', 
   // Cambio de voto en batch (con lastVoteAt) a >5 s del último: pasa.
   const b1 = writeBatch(db);
   b1.update(doc(db, 'commentVotes', 'c1_alice'), { value: -1, ts: serverTimestamp() });
-  b1.set(doc(db, 'users', 'alice'), { lastVoteAt: serverTimestamp() }, { merge: true });
+  b1.set(doc(db, 'users', 'alice'), { lastVoteAt: serverTimestamp(), ultimoVoto: 'c1_alice' }, { merge: true });
   await assertSucceeds(b1.commit());
   // Cambio inmediato (<5 s): el cooldown lo frena.
   const b2 = writeBatch(db);
   b2.update(doc(db, 'commentVotes', 'c1_alice'), { value: 1, ts: serverTimestamp() });
-  b2.set(doc(db, 'users', 'alice'), { lastVoteAt: serverTimestamp() }, { merge: true });
+  b2.set(doc(db, 'users', 'alice'), { lastVoteAt: serverTimestamp(), ultimoVoto: 'c1_alice' }, { merge: true });
   await assertFails(b2.commit());
   // Borrar el voto no tiene gate: siempre pasa.
   await assertSucceeds(deleteDoc(doc(db, 'commentVotes', 'c1_alice')));
@@ -362,7 +368,7 @@ test('comentario sin actualizar el contador en users falla', async () => {
   const db = authed('alice', true, 'Alicia');
   const batch = writeBatch(db);
   batch.set(doc(db, 'comments', 'c1'), {
-    card: 'n-card', uid: 'alice', autor: 'Alicia', texto: 'comentario', parent: null,
+    card: CARD, uid: 'alice', autor: 'Alicia', texto: 'comentario', parent: null,
     ts: serverTimestamp(), reportes: 0, oculto: false,
   });
   // users merge SIN comentariosDia/comentariosHoy: el gate del comments create
@@ -383,8 +389,8 @@ test('update suelto de users bajando comentariosHoy el mismo dia falla', async (
 
 test('voto de tarjeta sin batch de users.lastVoteAt falla', async () => {
   const db = authed('alice', true, 'Alicia');
-  await assertFails(setDoc(doc(db, 'votes', 'n-card_alice'), {
-    card: 'n-card', uid: 'alice', value: 1, ts: serverTimestamp(),
+  await assertFails(setDoc(doc(db, 'votes', `${CARD}_alice`), {
+    card: CARD, uid: 'alice', value: 1, ts: serverTimestamp(),
   }));
 });
 
@@ -397,7 +403,32 @@ test('voto de tarjeta a <5 s falla y a >5 s pasa; delete sin gate pasa', async (
   await seedLastVoteAt('alice', new Date(Date.now() - 6000));
   await assertSucceeds(createCardVote(db, { uid: 'alice' }));
   // Borrar el voto no tiene gate.
-  await assertSucceeds(deleteDoc(doc(db, 'votes', 'n-card_alice')));
+  await assertSucceeds(deleteDoc(doc(db, 'votes', `${CARD}_alice`)));
+});
+
+test('voto o comentario a una tarjeta con id fuera de formato falla', async () => {
+  const db = authed('alice', true, 'Alicia');
+  for (const malo of ['n-card', 'no-existe-esta-tarjeta-xyz', 'n-0123456789AB', 'n-0123456789abc', 'x-0123456789ab']) {
+    await assertFails(createCardVote(db, { cardId: malo, uid: 'alice' }));
+    await env.clearFirestore();
+  }
+  const b = writeBatch(db);
+  b.set(doc(db, 'comments', 'k1'), {
+    card: 'n-card', uid: 'alice', autor: 'Alicia', texto: 'hola', parent: null,
+    ts: serverTimestamp(), reportes: 0, oculto: false,
+  });
+  b.set(doc(db, 'users', 'alice'), {
+    lastCommentAt: serverTimestamp(), comentariosDia: diaUtc(), comentariosHoy: 1, ultimoComentario: 'k1',
+  }, { merge: true });
+  await assertFails(b.commit());
+});
+
+test('las marcas por id sólo aceptan cadenas', async () => {
+  const db = authed('alice', true, 'Alicia');
+  await assertSucceeds(setDoc(doc(db, 'users', 'alice'), { ultimoVoto: 'x_alice' }, { merge: true }));
+  await assertFails(setDoc(doc(db, 'users', 'alice'), { ultimoVoto: 7 }, { merge: true }));
+  await assertFails(setDoc(doc(db, 'users', 'alice'), { ultimoComentario: true }, { merge: true }));
+  await assertFails(setDoc(doc(db, 'users', 'alice'), { ultimoReporte: null }, { merge: true }));
 });
 
 // ---------------------------------------------------------------------------

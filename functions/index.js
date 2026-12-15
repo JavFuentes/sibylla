@@ -8,6 +8,7 @@ const { onDocumentWritten } = require('firebase-functions/v2/firestore');
 const { setGlobalOptions } = require('firebase-functions/v2/options');
 const { initializeApp } = require('firebase-admin/app');
 const { getFirestore, AggregateField } = require('firebase-admin/firestore');
+const { esVigente, FORMATO } = require('./tarjetas');
 
 // Cinturones anti-runaway de facturación: región fija (Chile) y tope de
 // instancias concurrentes. Las alertas de presupuesto ($1/$5) ya existen; esto
@@ -87,8 +88,22 @@ async function countReplies(parent) {
     Number((eliminados.data() || {}).count || 0));
 }
 
+// ¿Puede la función escribir la entrada de esta tarjeta en agregados/conteos?
+// Sí si está vigente (functions/tarjetas.js), o si ya tenía entrada: una
+// tarjeta que salió de portada sigue al día cuando alguien quita su voto.
+async function puedeEscribir(card) {
+  if (await esVigente(card)) return true;
+  if (!FORMATO.test(card)) return false;
+  const snap = await db.collection('agregados').doc('conteos').get();
+  return snap.exists && Object.prototype.hasOwnProperty.call(snap.data() || {}, card);
+}
+
 async function recomputeCard(card) {
   if (!card || typeof card !== 'string') return;
+  if (!(await puedeEscribir(card))) {
+    console.warn(`[conteos] tarjeta fuera de la lista vigente, sin entrada: ${card.slice(0, 64)}`);
+    return;
+  }
   const votos = await countVotes(card);
   const comentarios = await countComments(card);
   await db.collection('agregados').doc('conteos').set({

@@ -23,6 +23,7 @@ import hashlib
 import json
 import logging
 import random as _random
+import re
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from pathlib import Path
@@ -62,6 +63,13 @@ OG_LOCALE: dict[str, str] = {"es": "es_CL", "en": "en_US", "it": "it_IT", "pt": 
 
 # Máximo de medios "También en" que se listan en una tarjeta; el resto se resume como "+N".
 _RELATED_CAP = 3
+
+# Lista pública de las tarjetas que la portada ofrece para votar y comentar. La
+# lee la Cloud Function (functions/tarjetas.js) para no abrir entradas en
+# agregados/conteos con ids inventados: sin ella, cualquiera podría llenar ese
+# documento (tope de 1 MiB) votando tarjetas que no existen.
+TARJETAS_VIGENTES_FILE = "tarjetas-vigentes.json"
+_DATA_CARD_RE = re.compile(r'data-card="(n-[0-9a-f]{12})"')
 
 # Archivo publico consumido por Stellar-View.
 STELLAR_NEWS_FILE = "stellar-news.json"
@@ -1469,6 +1477,23 @@ def _write_build_meta(build_v: int) -> Path:
     return out
 
 
+def _tarjetas_votables(html: str) -> list[str]:
+    """Ids de las tarjetas que el HTML ofrece para votar (``data-card``), ordenados.
+
+    Se sacan del HTML ya renderizado y no del contexto: así la lista coincide
+    por construcción con lo que el cliente puede votar, sea cual sea la sección
+    (noticias, astronomía, divulgación, SIBYLLA, redes)."""
+    return sorted(set(_DATA_CARD_RE.findall(html)))
+
+
+def _write_tarjetas_vigentes(html: str, build_v: int) -> Path:
+    """Escribe web/tarjetas-vigentes.json: ``{"v": build_v, "tarjetas": [...]}``."""
+    out = SITE_DIR / TARJETAS_VIGENTES_FILE
+    payload = {"v": build_v, "tarjetas": _tarjetas_votables(html)}
+    out.write_text(json.dumps(payload, separators=(",", ":")) + "\n", encoding="utf-8")
+    return out
+
+
 def build_all_sites(items: list[NewsItem], topics: list[str], meta: dict,
                      max_por_tema: int = 6, translate: bool = True,
                      translate_tracker: list[dict] | None = None,
@@ -1642,6 +1667,9 @@ def build_all_sites(items: list[NewsItem], topics: list[str], meta: dict,
 
     # build.json: marca viva que consulta el cliente (se cache-bustea por URL).
     paths.append(_write_build_meta(build_v))
+
+    # tarjetas-vigentes.json: lo que la Cloud Function acepta como tarjeta real.
+    paths.append(_write_tarjetas_vigentes(html, build_v))
 
     # JSON publico para Stellar-View: una noticia destacada de Astronomia.
     # El historial (data/stellar_history.json) se persiste en el host, NO se

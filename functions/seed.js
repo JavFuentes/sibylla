@@ -6,6 +6,7 @@
 
 const { initializeApp, applicationDefault } = require('firebase-admin/app');
 const { getFirestore, AggregateField } = require('firebase-admin/firestore');
+const { esVigente } = require('./tarjetas');
 
 initializeApp({ credential: applicationDefault(), projectId: 'sibylla-a81d2' });
 const db = getFirestore();
@@ -53,8 +54,16 @@ async function collectCards(collection) {
 
 async function main() {
   const cards = new Set([...(await collectCards('votes')), ...(await collectCards('comments'))]);
+  // Mismo filtro que la función (index.js, puedeEscribir): sólo tarjetas
+  // vigentes o que ya tenían entrada. Así el seed no reabre ids inventados.
+  const actual = await db.collection('agregados').doc('conteos').get();
+  const existentes = new Set(Object.keys((actual.exists && actual.data()) || {}));
   const payload = {};
   for (const card of cards) {
+    if (!existentes.has(card) && !(await esVigente(card))) {
+      console.warn(`Seed: se omite ${card.slice(0, 64)} (fuera de la lista vigente).`);
+      continue;
+    }
     const votos = await countVotes(card);
     payload[card] = { l: votos.l, d: votos.d, c: await countComments(card) };
   }

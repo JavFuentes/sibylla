@@ -3,6 +3,18 @@
 Mantiene `agregados/conteos` con `{cardId: {l, d, c}}` para que el sitio lea un
 solo documento por visita y el build pueda hornear el orden social inicial.
 
+## Sólo tarjetas reales
+
+La función no abre una entrada nueva en `agregados/conteos` para una tarjeta que
+no esté en `https://sibylla.cl/tarjetas-vigentes.json`, la lista que publica el
+build con los ids que la portada ofrece para votar (`tarjetas.js`). Las tarjetas
+que ya tenían entrada se siguen actualizando. Sin el filtro, votos a ids
+inventados podrían llenar el documento hasta su tope de 1 MiB. Si la lista no se
+puede leer, no se abren entradas nuevas; el siguiente voto sobre esa tarjeta
+recalcula su conteo completo.
+
+Pruebas (sin red): `npm --prefix functions test`.
+
 ## Deploy manual
 
 ```bash

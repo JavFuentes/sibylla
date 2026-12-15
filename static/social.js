@@ -455,10 +455,14 @@ function mapearError(code, TXT) {
         // Cooldown de 5 s (tarjetas y comentarios): el voto va en batch con
         // users/{uid}.lastVoteAt, que las reglas usan como gate. Quitar el voto
         // (delete, rama nuevo===0) NO lleva lastVoteAt: no crea contenido y el
-        // toggle-off/on rápido lo frena el gate del create.
+        // toggle-off/on rápido lo frena el gate del create. `ultimoVoto` es la
+        // marca por id: las reglas aceptan una sola escritura limitada por
+        // batch (la que coincide con la marca), no una por marca de tiempo.
         const batch = fsApi.writeBatch(db);
         batch.set(ref, { card: cardId, uid, value: nuevo, ts: fsApi.serverTimestamp() });
-        batch.set(fsApi.doc(db, 'users', uid), { lastVoteAt: fsApi.serverTimestamp() }, { merge: true });
+        batch.set(fsApi.doc(db, 'users', uid), {
+          lastVoteAt: fsApi.serverTimestamp(), ultimoVoto: `${cardId}_${uid}`,
+        }, { merge: true });
         await batch.commit();
         miVoto.set(cardId, nuevo);
       }
@@ -579,6 +583,7 @@ function mapearError(code, TXT) {
         lastCommentAt: fsApi.serverTimestamp(),
         comentariosDia: dia,
         comentariosHoy: hoy,
+        ultimoComentario: ref.id, // marca por id: un comentario por batch
       }, { merge: true });
       return b.commit();
     };
@@ -1141,7 +1146,9 @@ function mapearError(code, TXT) {
         // compartido). El delete del toggle-off queda sin gate.
         const batch = fsApi.writeBatch(db);
         batch.set(ref, { comment: commentId, card: cardId, uid, value: nuevo, ts: fsApi.serverTimestamp() });
-        batch.set(fsApi.doc(db, 'users', uid), { lastVoteAt: fsApi.serverTimestamp() }, { merge: true });
+        batch.set(fsApi.doc(db, 'users', uid), {
+          lastVoteAt: fsApi.serverTimestamp(), ultimoVoto: `${commentId}_${uid}`,
+        }, { merge: true });
         await batch.commit();
         miVotoComentario.set(commentId, nuevo);
       }
@@ -1209,7 +1216,9 @@ function mapearError(code, TXT) {
         tx.set(fsApi.doc(db, 'reports', `${commentId}_${currentUser.uid}`), {
           comment: commentId, uid: currentUser.uid, ts: fsApi.serverTimestamp(),
         });
-        tx.set(fsApi.doc(db, 'users', currentUser.uid), { lastReportAt: fsApi.serverTimestamp() }, { merge: true });
+        tx.set(fsApi.doc(db, 'users', currentUser.uid), {
+          lastReportAt: fsApi.serverTimestamp(), ultimoReporte: `${commentId}_${currentUser.uid}`,
+        }, { merge: true });
       });
       item.remove();
       const parent = item.dataset.parent || '';
