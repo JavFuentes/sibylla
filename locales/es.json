@@ -162,6 +162,8 @@
     "social_nick_hint": "Así te verán en los comentarios (2–40 caracteres).",
     "social_nick_save": "Guardar",
     "social_nick_error": "Ese nombre no es válido.",
+    "social_nick_reserved": "Ese nombre está reservado. Elige otro.",
+    "social_official_badge": "Oficial",
     "auth_change_nick": "Cambiar apodo",
     "auth_nick_edit_hint": "Puedes cambiarlo una vez al mes.",
     "auth_nick_locked": "Podrás cambiar tu apodo de nuevo el {date}.",

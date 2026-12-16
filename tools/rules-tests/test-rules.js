@@ -14,6 +14,7 @@ const {
   deleteDoc,
   getDoc,
   getDocs,
+  getCountFromServer,
   query,
   collection,
   where,
@@ -47,8 +48,8 @@ test.beforeEach(async () => {
   await env.clearFirestore();
 });
 
-function authed(uid, verified = true, name = 'Alicia', email = `${uid}@example.com`) {
-  return env.authenticatedContext(uid, { email_verified: verified, name, email }).firestore();
+function authed(uid, verified = true, name = 'Alicia', email = `${uid}@example.com`, claims = {}) {
+  return env.authenticatedContext(uid, { email_verified: verified, name, email, ...claims }).firestore();
 }
 
 // Índice de día UTC como entero YYYYMMDD. espeja diaUtc() de las reglas
@@ -421,6 +422,109 @@ test('voto o comentario a una tarjeta con id fuera de formato falla', async () =
     lastCommentAt: serverTimestamp(), comentariosDia: diaUtc(), comentariosHoy: 1, ultimoComentario: 'k1',
   }, { merge: true });
   await assertFails(b.commit());
+});
+
+// ---------------------------------------------------------------------------
+// Votos: sólo los lee su dueño
+// ---------------------------------------------------------------------------
+
+async function seedVotos() {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    for (const u of ['alice', 'bob']) {
+      await setDoc(doc(db, 'votes', `${CARD}_${u}`), { card: CARD, uid: u, value: 1, ts: new Date() });
+      await setDoc(doc(db, 'commentVotes', `c1_${u}`), { comment: 'c1', card: CARD, uid: u, value: 1, ts: new Date() });
+    }
+  });
+}
+
+test('cada cuenta lee y lista sólo sus votos', async () => {
+  await seedVotos();
+  const db = authed('alice');
+  for (const [col, id] of [['votes', CARD], ['commentVotes', 'c1']]) {
+    await assertSucceeds(getDoc(doc(db, col, `${id}_alice`)));
+    await assertFails(getDoc(doc(db, col, `${id}_bob`)));
+    // Las dos queries del cliente: por uid, y por uid y tarjeta.
+    const mios = await assertSucceeds(getDocs(query(collection(db, col), where('uid', '==', 'alice'))));
+    assert.equal(mios.size, 1);
+    const enTarjeta = await assertSucceeds(getDocs(query(
+      collection(db, col), where('uid', '==', 'alice'), where('card', '==', CARD))));
+    assert.equal(enTarjeta.size, 1);
+    await assertFails(getDocs(collection(db, col)));
+    await assertFails(getDocs(query(collection(db, col), where('uid', '==', 'bob'))));
+    await assertFails(getDocs(query(collection(db, col), where('card', '==', CARD))));
+    await assertFails(getCountFromServer(collection(db, col)));
+  }
+});
+
+test('sin sesión no se lee ningún voto', async () => {
+  await seedVotos();
+  const db = env.unauthenticatedContext().firestore();
+  for (const [col, id] of [['votes', CARD], ['commentVotes', 'c1']]) {
+    await assertFails(getDoc(doc(db, col, `${id}_alice`)));
+    await assertFails(getDocs(query(collection(db, col), where('uid', '==', 'alice'))));
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Firma del comentario: nombres reservados, enlaces e insignia
+// ---------------------------------------------------------------------------
+
+// Cada nombre comenta con su propia cuenta, para no tropezar con la espera.
+let cuentas = 0;
+function comentarComo(nombre, { claims = {}, extra = {} } = {}) {
+  const uid = `firma${cuentas += 1}`;
+  const db = authed(uid, true, nombre, `${uid}@example.com`, claims);
+  return createComment(db, { id: `c-${uid}`, uid, autor: nombre, extra });
+}
+
+const RESERVADOS = [
+  'Sibylla', 'SIBYLLA', 'sibylla', 'Sibyla', 'Equipo Sibylla', 'Sibylla.cl', 'sibylla_oficial',
+  'S i b y l l a', 'S.i.b.y.l.l.a', 'Sib\u200bylla', 'S\u00edbylla', 'S1bylla', '\nSibylla', 'Sibylla\n',
+  'Admin', 'admin1', 'Administrador', 'El Moderador', 'MODERADORA', 'Cuenta oficial', 'Soporte técnico',
+];
+const PERMITIDOS = [
+  'Sibila', 'Sibila Pérez', 'Raul Martinez', 'Badminton Club', 'Suboficial Rojas', 'J. S. B. Lara',
+  'Isabella', 'Íñigo Ñandú', 'Ana 🌟', '李小龙', 'Dr. Claudio', 'A. Comte',
+];
+
+test('un nombre reservado falla sin la cuenta oficial', async () => {
+  for (const nombre of RESERVADOS) {
+    await assertFails(comentarComo(nombre));
+    await assertFails(comentarComo(nombre, { extra: { oficial: true } }));
+  }
+  await assertFails(comentarComo('Sibylla', { claims: { oficial: false }, extra: { oficial: true } }));
+  await assertFails(comentarComo('Sibylla', { claims: { oficial: 'true' }, extra: { oficial: true } }));
+});
+
+test('un nombre corriente comenta como siempre', async () => {
+  for (const nombre of PERMITIDOS) await assertSucceeds(comentarComo(nombre));
+});
+
+test('la cuenta oficial firma con el nombre reservado y la insignia', async () => {
+  const claims = { oficial: true };
+  await assertSucceeds(comentarComo('Sibylla', { claims, extra: { oficial: true } }));
+  // Sin la insignia, o con otro valor, no: el lector debe poder distinguirla.
+  await assertFails(comentarComo('Sibylla', { claims }));
+  await assertFails(comentarComo('Sibylla', { claims, extra: { oficial: 'si' } }));
+  // Con un nombre corriente comenta sin insignia.
+  await assertSucceeds(comentarComo('Raul Martinez', { claims }));
+  await assertFails(comentarComo('Raul Martinez', { claims, extra: { oficial: true } }));
+});
+
+test('la insignia no se puede poner después en un comentario', async () => {
+  await seedComment('c1', { uid: 'alice', autor: 'Alicia' });
+  const db = authed('alice', true, 'Alicia', 'alice@example.com', { oficial: true });
+  await assertFails(updateDoc(doc(db, 'comments', 'c1'), { oficial: true }));
+  await assertFails(updateDoc(doc(db, 'comments', 'c1'), { eliminado: true, texto: '', autor: '', oficial: true }));
+});
+
+test('un nombre con enlace, en blanco o fuera de largo falla', async () => {
+  for (const nombre of ['https://x.example', 'Ana www.x.example', 'ofertas.com', 'visita x.cl', 'a\nx.net',
+    '  ', '\n\n', 'A', 'x'.repeat(41)]) {
+    await assertFails(comentarComo(nombre));
+  }
+  await assertSucceeds(comentarComo('x'.repeat(40)));
 });
 
 test('las marcas por id sólo aceptan cadenas', async () => {

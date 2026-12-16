@@ -34,6 +34,21 @@ npm --prefix functions run seed
 
 Si un contador deriva, volver a correr el seed reconstruye `agregados/conteos`.
 
+## Cuenta oficial
+
+Los nombres reservados (`nombreReservado()` en `firestore.rules`) sólo los puede
+usar una cuenta con el custom claim `oficial`. Sus comentarios con ese nombre
+llevan la insignia «Oficial». El claim se pone y se quita a mano:
+
+```bash
+gcloud auth application-default login
+node functions/oficial.js UID            # pone el claim
+node functions/oficial.js UID --quitar   # lo quita
+```
+
+La cuenta recibe el cambio al renovar su token: cerrar sesión y volver a entrar, o
+esperar hasta una hora.
+
 ## Backfill de hilos
 
 `backfill-hilos.js` es una migración one-shot de la Fase social 3. Debe correrse una vez después de desplegar la función actualizada y antes de publicar el cliente nuevo:

@@ -30,6 +30,43 @@ service cloud.firestore {
       return card is string && card.matches('^n-[0-9a-f]{12}$');
     }
 
+    // Nombre reservado: el de la casa, y los que empiezan una palabra con un
+    // cargo (admin, moderador, oficial, soporte), porque quien firma así parece
+    // hablar en nombre del sitio. Entre las letras del nombre se aceptan signos
+    // y espacios, y en las vocales, una letra acentuada o un número parecido.
+    // `(?s)` hace que el punto cubra también los saltos de línea. Debe ser
+    // idéntico a NOMBRE_RESERVADO de static/social.js (lo compara
+    // tests/test_social_ui.py).
+    function nombreReservado(nombre) {
+      return nombre.lower().matches('(?s).*(s[^a-z]*(i|1|[^\\x00-\\x7f])[^a-z]*b[^a-z]*(y|[^\\x00-\\x7f])[^a-z]*l[^a-z]*(l[^a-z]*)?(a|4|[^\\x00-\\x7f])|(^|[^a-z])(admin|moderador|oficial|soporte)).*');
+    }
+
+    // Un nombre público no lleva enlaces. Idéntico a NOMBRE_CON_ENLACE de
+    // static/social.js.
+    function nombreConEnlace(nombre) {
+      return nombre.lower().matches('(?s).*(https?:|www\\.|\\.(com|cl|net|org)\\b).*');
+    }
+
+    // Cuenta oficial: custom claim `oficial`, que sólo se pone con Admin SDK
+    // (functions/oficial.js).
+    function esOficial() {
+      return 'oficial' in request.auth.token && request.auth.token.oficial == true;
+    }
+
+    // Firma de un comentario: el nombre del token, validado entero aquí. Un
+    // nombre reservado exige la cuenta oficial y lleva `oficial: true`, que es
+    // la insignia; ningún otro comentario puede llevar esa clave.
+    function firmaValida(data) {
+      return data.autor is string
+        && data.autor == request.auth.token.name
+        && data.autor.size() <= 40
+        && data.autor.trim().size() >= 2
+        && !nombreConEnlace(data.autor)
+        && (nombreReservado(data.autor)
+            ? (esOficial() && data.get('oficial', false) == true)
+            : !('oficial' in data));
+    }
+
     // ¿El write cambia alguna de estas claves respecto al estado anterior?
     function cambio(claves) {
       return request.resource.data.diff(resource.data).affectedKeys().hasAny(claves);
@@ -40,8 +77,10 @@ service cloud.firestore {
     // correo verificado. Cooldown de 5 s entre votos (tarjetas y comentarios)
     // vía users/{uid}.lastVoteAt; quitar un voto (delete) no crea contenido y
     // queda libre — el gate del create frena el bucle toggle-off/on rápido.
+    // Sólo el dueño lee sus votos: las queries del cliente deben filtrar por su
+    // uid. El total de cada tarjeta es público en agregados/conteos.
     match /votes/{voteId} {
-      allow read: if true;
+      allow read: if request.auth != null && resource.data.uid == request.auth.uid;
       allow create: if request.auth != null
         && request.resource.data.keys().hasOnly(['card', 'uid', 'value', 'ts'])
         && request.resource.data.uid == request.auth.uid
@@ -79,16 +118,13 @@ service cloud.firestore {
 
       allow create: if request.auth != null
         && request.auth.token.email_verified == true
-        && request.resource.data.keys().hasOnly(['card', 'uid', 'autor', 'texto', 'ts', 'reportes', 'oculto', 'parent'])
+        && request.resource.data.keys().hasOnly(['card', 'uid', 'autor', 'texto', 'ts', 'reportes', 'oculto', 'parent', 'oficial'])
         && request.resource.data.uid == request.auth.uid
         && cardValida(request.resource.data.card)
         && request.resource.data.texto is string
         && request.resource.data.texto.size() >= 2
         && request.resource.data.texto.size() <= 240
-        && request.resource.data.autor is string
-        && request.resource.data.autor == request.auth.token.name
-        && request.resource.data.autor.size() >= 2
-        && request.resource.data.autor.size() <= 40
+        && firmaValida(request.resource.data)
         && request.resource.data.reportes == 0
         && request.resource.data.oculto == false
         && 'parent' in request.resource.data
@@ -140,9 +176,10 @@ service cloud.firestore {
 
     // Votos en comentarios: un voto por usuario por comentario. No exige correo
     // verificado, igual que los votos de tarjeta. Cooldown de 5 s compartido
-    // con los votos de tarjeta vía users/{uid}.lastVoteAt.
+    // con los votos de tarjeta vía users/{uid}.lastVoteAt. Sólo el dueño los
+    // lee; el total es público en el propio comentario (`l` y `d`).
     match /commentVotes/{voteId} {
-      allow read: if true;
+      allow read: if request.auth != null && resource.data.uid == request.auth.uid;
       allow create: if request.auth != null
         && request.resource.data.keys().hasOnly(['comment', 'card', 'uid', 'value', 'ts'])
         && request.resource.data.uid == request.auth.uid

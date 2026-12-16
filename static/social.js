@@ -20,6 +20,11 @@ const COMENTARIO_MAX = 240;
 const LIMITE_COMENTARIOS_DIA = 5;
 // Cooldown de votos (tarjetas y comentarios) — espeja duration.value(5,'s').
 const VOTO_COOLDOWN_MS = 5000;
+// Nombres reservados y con enlace, siempre en minúsculas: idénticos a
+// nombreReservado() y nombreConEnlace() de firestore.rules, que son las que
+// mandan. Aquí sirven para avisar antes de intentar.
+const NOMBRE_RESERVADO = /s[^a-z]*(i|1|[^\x00-\x7f])[^a-z]*b[^a-z]*(y|[^\x00-\x7f])[^a-z]*l[^a-z]*(l[^a-z]*)?(a|4|[^\x00-\x7f])|(^|[^a-z])(admin|moderador|oficial|soporte)/;
+const NOMBRE_CON_ENLACE = /https?:|www\.|\.(com|cl|net|org)\b/;
 // Debounce del refresco de comentarios en vivo (Fase B) por tarjeta.
 const REFRESCO_DEBOUNCE_MS = 1000;
 
@@ -112,6 +117,8 @@ function mapearError(code, TXT) {
   const refrescoTimers = new Map();
   let yaReordenado = false;
   let registroReciente = false;
+  // ¿La sesión tiene el custom claim `oficial` (functions/oficial.js)?
+  let cuentaOficial = false;
 
   // Cache del contador diario de comentarios del usuario actual ({dia, hoy} o
   // null). Se carga bajo demanda al abrir el primer formulario (1 lectura a
@@ -143,6 +150,21 @@ function mapearError(code, TXT) {
   function textoConteo(n) { return n === 0 ? '0' : String(n); }
   function format(tpl, vals) {
     return String(tpl || '').replace(/\{(\w+)\}/g, (_m, k) => vals[k] != null ? String(vals[k]) : '');
+  }
+
+  function nombreReservado(nombre) { return NOMBRE_RESERVADO.test(String(nombre || '').toLowerCase()); }
+  // Por qué un nombre no puede firmar comentarios, o null si puede. Espeja
+  // firmaValida() de firestore.rules.
+  function problemaNombre(nombre) {
+    const n = String(nombre || '');
+    if (n.trim().length < 2 || n.length > 40 || NOMBRE_CON_ENLACE.test(n.toLowerCase())) return TXT.social_nick_error;
+    if (nombreReservado(n) && !cuentaOficial) return TXT.social_nick_reserved;
+    return null;
+  }
+  // Firma de un comentario propio: el nombre reservado va siempre con insignia.
+  function firma() {
+    const autor = currentUser.displayName;
+    return nombreReservado(autor) ? { autor, oficial: true } : { autor };
   }
 
   function todosCardIds() {
@@ -576,7 +598,7 @@ function mapearError(code, TXT) {
     const commit = (dia, hoy) => {
       const b = fsApi.writeBatch(db);
       b.set(ref, {
-        card: cardId, uid: currentUser.uid, autor: currentUser.displayName, texto,
+        card: cardId, uid: currentUser.uid, ...firma(), texto,
         ts: fsApi.serverTimestamp(), reportes: 0, oculto: false, parent: parent || null,
       });
       b.set(fsApi.doc(db, 'users', currentUser.uid), {
@@ -739,7 +761,14 @@ function mapearError(code, TXT) {
     fecha.textContent = fechaRel(data.ts);
     if (!eliminado) {
       const autor = document.createElement('strong');
-      autor.textContent = data.autor || 'Sibylla';
+      autor.textContent = data.autor || '—';
+      // Las reglas sólo aceptan `oficial` desde la cuenta con el claim.
+      if (data.oficial === true) {
+        const insignia = document.createElement('span');
+        insignia.className = 'comentario-oficial';
+        insignia.textContent = TXT.social_official_badge;
+        autor.append(' ', insignia);
+      }
       meta.appendChild(autor);
     }
     meta.appendChild(fecha);
@@ -960,7 +989,7 @@ function mapearError(code, TXT) {
   function abrirRespuesta(panel, cardId, item, btn) {
     if (!currentUser) { abrirAuth('comment'); return; }
     if (!currentUser.emailVerified) { toast(panel, TXT.social_verify_needed); return; }
-    if (!currentUser.displayName) { renderForm(panel, cardId); return; }
+    if (problemaNombre(currentUser.displayName)) { renderForm(panel, cardId); return; }
     const rootId = item.dataset.parent || item.dataset.comment;
     const root = panel.querySelector(`.comentario[data-comment="${cssId(rootId)}"]`);
     if (!root) return;
@@ -992,7 +1021,10 @@ function mapearError(code, TXT) {
       wrap.appendChild(btn);
       return;
     }
-    if (!currentUser.displayName) {
+    // Sin nombre público, o con uno que no puede firmar (p. ej. el de una cuenta
+    // de Google que coincide con uno reservado): pedir otro antes de comentar.
+    const problema = problemaNombre(currentUser.displayName);
+    if (problema) {
       const form = document.createElement('form');
       form.className = 'nick-form';
       const label = document.createElement('label');
@@ -1005,15 +1037,21 @@ function mapearError(code, TXT) {
       const btn = document.createElement('button');
       btn.type = 'submit';
       btn.textContent = TXT.social_nick_save;
+      if (currentUser.displayName) {
+        const aviso = document.createElement('p');
+        aviso.className = 'comentarios-aviso';
+        aviso.textContent = problema;
+        input.value = currentUser.displayName;
+        form.appendChild(aviso);
+      }
       form.appendChild(label);
       form.appendChild(input);
       form.appendChild(btn);
       form.addEventListener('submit', async (e) => {
         e.preventDefault();
         const name = input.value.trim().replace(/\s+/g, ' ');
-        if (name.length < 2 || name.length > 40 || /https?:|www\.|\.com\b/i.test(name)) {
-          toast(panel, TXT.social_nick_error); return;
-        }
+        const malo = problemaNombre(name);
+        if (malo) { toast(panel, malo); return; }
         try {
           await authApi.updateProfile(currentUser, { displayName: name });
           await currentUser.getIdToken(true);
@@ -1051,7 +1089,7 @@ function mapearError(code, TXT) {
       btn.disabled = true;
       const res = await enviarComentario({ cardId, texto, parent: null });
       if (res.ok) {
-        renderComentario(panel, res.id, { uid: currentUser.uid, autor: currentUser.displayName, texto, ts: new Date(), parent: null }, true);
+        renderComentario(panel, res.id, { uid: currentUser.uid, ...firma(), texto, ts: new Date(), parent: null }, true);
         const cur = norm(conteos.get(cardId)); cur.c++;
         pintarConteo(cardId, cur); holdHasta.set(cardId, Date.now() + CONTEOS_HOLD_MS);
         ta.value = ''; count.textContent = `0/${COMENTARIO_MAX}`;
@@ -1103,7 +1141,7 @@ function mapearError(code, TXT) {
         if (respuestas) {
           respuestas.hidden = false;
           respuestas.appendChild(construirComentario(panel, res.id, {
-            uid: currentUser.uid, autor: currentUser.displayName, texto, ts: new Date(), parent: rootId,
+            uid: currentUser.uid, ...firma(), texto, ts: new Date(), parent: rootId,
           }));
         }
         setRootReplyCount(panel, rootId, 1);
@@ -1402,7 +1440,22 @@ function mapearError(code, TXT) {
       sesionChip.textContent = inicial(user);
     }
   }
+  // Lee el claim `oficial` del token. Sólo cambia algo si el nombre de la cuenta
+  // es reservado: entonces los formularios abiertos pasan a aceptar comentarios.
+  async function cargarCuentaOficial(user) {
+    try {
+      const { claims } = await user.getIdTokenResult();
+      if (uid !== user.uid || claims.oficial !== true) return;
+      cuentaOficial = true;
+      if (!nombreReservado(user.displayName)) return;
+      document.querySelectorAll('.comentarios-panel:not([hidden])').forEach((panel) => {
+        const carta = panel.closest('.carta');
+        if (carta) renderForm(panel, carta.id);
+      });
+    } catch (e) { console.warn('[sibylla/social] cuenta:', (e && e.code) || e); }
+  }
   function pintarSesion(user) {
+    if (!user || user.uid !== uid) cuentaOficial = false;
     currentUser = user || null;
     uid = user ? user.uid : null;
     // El contador diario es por usuario: resetear la caché en cada cambio de
@@ -1419,6 +1472,7 @@ function mapearError(code, TXT) {
       if (sesionNombre) sesionNombre.textContent = user.displayName || 'Sibylla';
       sesionCorreo.textContent = user.email || '';
       cargarMisVotos(user);
+      if (!cuentaOficial) cargarCuentaOficial(user);
       if (AUTH && !AUTH.hidden && !registroReciente) cerrarAuth();
       registroReciente = false;
       if (intencionBoletin) {
@@ -1469,9 +1523,6 @@ function mapearError(code, TXT) {
   // ---- Cambiar apodo (una vez al mes) ----
   // El límite lo refuerza la regla de Firestore sobre users/{uid}.lastNickChangeAt
   // (gate de 30 días en servidor); aquí solo espejamos el estado en la UI.
-  function apodoValido(name) {
-    return name.length >= 2 && name.length <= 40 && !/https?:|www\.|\.com\b/i.test(name);
-  }
   async function ultimoCambioApodo(user) {
     try {
       const snap = await fsApi.getDoc(fsApi.doc(db, 'users', user.uid));
@@ -1511,7 +1562,8 @@ function mapearError(code, TXT) {
       e.preventDefault();
       if (!currentUser) return;
       const name = sesionApodoInput.value.trim().replace(/\s+/g, ' ');
-      if (!apodoValido(name)) { msgApodo(TXT.social_nick_error); return; }
+      const problema = problemaNombre(name);
+      if (problema) { msgApodo(problema); return; }
       const bloqueo = bloqueoApodo(await ultimoCambioApodo(currentUser));
       if (bloqueo) { msgApodo(bloqueo); return; }
       if (btnApodo) btnApodo.disabled = true;
