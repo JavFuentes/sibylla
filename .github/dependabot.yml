@@ -4,6 +4,10 @@
 #   usa pins flotantes (>=), así que Dependabot propone subir a la última
 #   compatible; revisa el CHANGELOG antes de mergear.
 # - github-actions: mantiene los actions/checkout, actions/setup-python, etc.
+# - npm (functions/): las dependencias de las Cloud Functions (firebase-admin,
+#   firebase-functions). Un bump no llega solo a producción: las funciones se
+#   despliegan a mano con `firebase deploy --only functions`, así que se prueba
+#   en el emulador antes de desplegar.
 #
 # Documentación: https://docs.github.com/code-security/dependabot
 version: 2
@@ -33,3 +37,15 @@ updates:
       - ci
     commit-message:
       prefix: "deps(ci)"
+
+  # Dependencias de las Cloud Functions (functions/package.json + lock)
+  - package-ecosystem: npm
+    directory: "/functions"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    labels:
+      - dependencies
+    commit-message:
+      prefix: "deps(functions)"
