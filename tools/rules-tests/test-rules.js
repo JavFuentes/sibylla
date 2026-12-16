@@ -432,6 +432,93 @@ test('las marcas por id sólo aceptan cadenas', async () => {
 });
 
 // ---------------------------------------------------------------------------
+// Una escritura limitada por batch: la marca por id
+// ---------------------------------------------------------------------------
+
+test('voto, comentario y reporte sin su marca por id fallan', async () => {
+  await seedComment('c1');
+  const db = authed('alice', true, 'Alicia');
+  let b = writeBatch(db);
+  b.set(doc(db, 'votes', `${CARD}_alice`), { card: CARD, uid: 'alice', value: 1, ts: serverTimestamp() });
+  b.set(doc(db, 'users', 'alice'), { lastVoteAt: serverTimestamp() }, { merge: true });
+  await assertFails(b.commit());
+  b = writeBatch(db);
+  b.set(doc(db, 'comments', 'k1'), {
+    card: CARD, uid: 'alice', autor: 'Alicia', texto: 'hola', parent: null,
+    ts: serverTimestamp(), reportes: 0, oculto: false,
+  });
+  b.set(doc(db, 'users', 'alice'), { lastCommentAt: serverTimestamp(), comentariosDia: diaUtc(), comentariosHoy: 1 }, { merge: true });
+  await assertFails(b.commit());
+  await assertFails(runTransaction(db, async (tx) => {
+    tx.update(doc(db, 'comments', 'c1'), { reportes: 1, oculto: false });
+    tx.set(doc(db, 'reports', 'c1_alice'), { comment: 'c1', uid: 'alice', ts: serverTimestamp() });
+    tx.set(doc(db, 'users', 'alice'), { lastReportAt: serverTimestamp() }, { merge: true });
+  }));
+});
+
+test('voto con la marca de otro id falla, y con la suya pasa', async () => {
+  const db = authed('alice', true, 'Alicia');
+  const voto = (marca) => {
+    const b = writeBatch(db);
+    b.set(doc(db, 'votes', `${CARD}_alice`), { card: CARD, uid: 'alice', value: 1, ts: serverTimestamp() });
+    b.set(doc(db, 'users', 'alice'), { lastVoteAt: serverTimestamp(), ultimoVoto: marca }, { merge: true });
+    return b.commit();
+  };
+  await assertFails(voto(`${OTRA}_alice`));
+  await assertSucceeds(voto(`${CARD}_alice`));
+});
+
+test('un batch con varios votos de tarjeta falla', async () => {
+  const db = authed('alice', true, 'Alicia');
+  const b = writeBatch(db);
+  for (const card of [CARD, OTRA]) {
+    b.set(doc(db, 'votes', `${card}_alice`), { card, uid: 'alice', value: 1, ts: serverTimestamp() });
+  }
+  b.set(doc(db, 'users', 'alice'), { lastVoteAt: serverTimestamp(), ultimoVoto: `${OTRA}_alice` }, { merge: true });
+  await assertFails(b.commit());
+});
+
+test('un batch con varios comentarios falla aunque el contador suba en 1', async () => {
+  const db = authed('alice', true, 'Alicia');
+  const b = writeBatch(db);
+  for (const id of ['k1', 'k2']) {
+    b.set(doc(db, 'comments', id), {
+      card: CARD, uid: 'alice', autor: 'Alicia', texto: `hola ${id}`, parent: null,
+      ts: serverTimestamp(), reportes: 0, oculto: false,
+    });
+  }
+  b.set(doc(db, 'users', 'alice'), {
+    lastCommentAt: serverTimestamp(), comentariosDia: diaUtc(), comentariosHoy: 1, ultimoComentario: 'k2',
+  }, { merge: true });
+  await assertFails(b.commit());
+});
+
+test('un batch con varios votos de comentario falla', async () => {
+  await seedComment('c1');
+  await seedComment('c2');
+  const db = authed('alice', true, 'Alicia');
+  const b = writeBatch(db);
+  for (const c of ['c1', 'c2']) {
+    b.set(doc(db, 'commentVotes', `${c}_alice`), { comment: c, card: CARD, uid: 'alice', value: 1, ts: serverTimestamp() });
+  }
+  b.set(doc(db, 'users', 'alice'), { lastVoteAt: serverTimestamp(), ultimoVoto: 'c2_alice' }, { merge: true });
+  await assertFails(b.commit());
+});
+
+test('un batch con varios reportes falla', async () => {
+  await seedComment('c1');
+  await seedComment('c2');
+  const db = authed('reporter');
+  const b = writeBatch(db);
+  for (const c of ['c1', 'c2']) {
+    b.update(doc(db, 'comments', c), { reportes: 1, oculto: false });
+    b.set(doc(db, 'reports', `${c}_reporter`), { comment: c, uid: 'reporter', ts: serverTimestamp() });
+  }
+  b.set(doc(db, 'users', 'reporter'), { lastReportAt: serverTimestamp(), ultimoReporte: 'c2_reporter' }, { merge: true });
+  await assertFails(b.commit());
+});
+
+// ---------------------------------------------------------------------------
 // Suscripciones al boletín diario
 // ---------------------------------------------------------------------------
 

@@ -50,6 +50,7 @@ service cloud.firestore {
         && request.resource.data.value in [1, -1]
         && request.resource.data.ts == request.time
         && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.lastVoteAt == request.time
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.ultimoVoto == voteId
         && (!exists(/databases/$(database)/documents/users/$(request.auth.uid))
             || !('lastVoteAt' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data)
             || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.lastVoteAt
@@ -62,6 +63,7 @@ service cloud.firestore {
         && request.resource.data.value in [1, -1]
         && request.resource.data.ts == request.time
         && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.lastVoteAt == request.time
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.ultimoVoto == voteId
         && (!exists(/databases/$(database)/documents/users/$(request.auth.uid))
             || !('lastVoteAt' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data)
             || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.lastVoteAt
@@ -102,6 +104,7 @@ service cloud.firestore {
                     || get(/databases/$(database)/documents/comments/$(request.resource.data.parent)).data.eliminado == false)))
         && request.resource.data.ts == request.time
         && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.lastCommentAt == request.time
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.ultimoComentario == commentId
         && (!exists(/databases/$(database)/documents/users/$(request.auth.uid))
             || !('lastCommentAt' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data)
             || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.lastCommentAt
@@ -150,6 +153,7 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/comments/$(request.resource.data.comment)).data.card
            == request.resource.data.card
         && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.lastVoteAt == request.time
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.ultimoVoto == voteId
         && (!exists(/databases/$(database)/documents/users/$(request.auth.uid))
             || !('lastVoteAt' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data)
             || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.lastVoteAt
@@ -163,6 +167,7 @@ service cloud.firestore {
         && request.resource.data.value in [1, -1]
         && request.resource.data.ts == request.time
         && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.lastVoteAt == request.time
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.ultimoVoto == voteId
         && (!exists(/databases/$(database)/documents/users/$(request.auth.uid))
             || !('lastVoteAt' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data)
             || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.lastVoteAt
@@ -186,6 +191,7 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/comments/$(request.resource.data.comment)).data.reportes
            == get(/databases/$(database)/documents/comments/$(request.resource.data.comment)).data.reportes + 1
         && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.lastReportAt == request.time
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.ultimoReporte == reportId
         && (!exists(/databases/$(database)/documents/users/$(request.auth.uid))
             || !('lastReportAt' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data)
             || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.lastReportAt
@@ -197,8 +203,8 @@ service cloud.firestore {
     // batch ven el mismo get() y el mismo getAfter(), así que una marca de
     // tiempo sola limita por LOTE, no por escritura. Exigiendo
     // getAfter(users).ultimoX == <id propio>, sólo una escritura del lote
-    // puede coincidir. Fase de transición: aquí se aceptan; las reglas de
-    // contenido las exigirán cuando el cliente nuevo lleve 24-48 h publicado.
+    // puede coincidir. Las reglas de votes, commentVotes, comments y reports
+    // las exigen.
     function marcasValidas() {
       return (!('ultimoVoto' in request.resource.data) || request.resource.data.ultimoVoto is string)
         && (!('ultimoComentario' in request.resource.data) || request.resource.data.ultimoComentario is string)
