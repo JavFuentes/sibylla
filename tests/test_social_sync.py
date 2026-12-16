@@ -21,9 +21,19 @@ class _FakeResponse:
 def test_fetch_conteos_parsea_rest_firestore(monkeypatch):
     payload = {"fields": {"n-abc": {"mapValue": {"fields": {
         "l": {"integerValue": "3"}, "d": {"integerValue": "1"}, "c": {"integerValue": "2"},
+        "la": {"integerValue": "2"},
     }}}}}
     monkeypatch.setattr(requests, "get", lambda *a, **k: _FakeResponse(payload))
-    assert social_sync.fetch_conteos("KEY", "proj") == {"n-abc": {"l": 3, "d": 1, "c": 2}}
+    assert social_sync.fetch_conteos("KEY", "proj") == {"n-abc": {"l": 3, "d": 1, "c": 2, "la": 2}}
+
+
+def test_fetch_conteos_sin_parte_anonima_vale_cero(monkeypatch):
+    """Las entradas anteriores al «me gusta» sin cuenta no traen `la`."""
+    payload = {"fields": {"n-abc": {"mapValue": {"fields": {
+        "l": {"integerValue": "3"}, "d": {"integerValue": "0"}, "c": {"integerValue": "0"},
+    }}}}}
+    monkeypatch.setattr(requests, "get", lambda *a, **k: _FakeResponse(payload))
+    assert social_sync.fetch_conteos("KEY", "proj") == {"n-abc": {"l": 3, "d": 0, "c": 0, "la": 0}}
 
 
 def test_fetch_conteos_timeout_devuelve_vacio(monkeypatch):

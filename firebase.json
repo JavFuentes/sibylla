@@ -6,5 +6,10 @@
   "functions": {
     "source": "functions",
     "runtime": "nodejs22"
+  },
+  "auth": {
+    "providers": {
+      "anonymous": true
+    }
   }
 }

@@ -663,6 +663,20 @@ def test_build_context_orden_social_empate_conserva_editorial():
     assert [c["title"] for c in ctx["grupos"][0]["cards"]] == ["A", "B"]
 
 
+@pytest.mark.parametrize("vals, puntaje", [
+    ({"l": 1, "d": 0, "c": 0, "la": 1}, 1),    # «me gusta» sin cuenta
+    ({"l": 1, "d": 0, "c": 0, "la": 0}, 3),    # «me gusta» con cuenta
+    ({"l": 0, "d": 1, "c": 0, "la": 0}, -3),
+    ({"l": 0, "d": 0, "c": 1, "la": 0}, 5),
+    ({"l": 5, "d": 1, "c": 2, "la": 2}, 18),   # 2 + 3*3 - 3 + 10
+    ({"l": 2, "d": 0, "c": 0}, 6),             # entrada vieja, sin `la`
+    ({"l": 1, "d": 0, "c": 0, "la": 9}, 1),    # `la` nunca pasa de `l`
+    ({}, 0),
+])
+def test_puntaje_social(vals, puntaje):
+    assert web_mod._puntaje_social_card({"id": "n-x"}, {"n-x": vals}) == puntaje
+
+
 def test_build_context_sin_conteos_conserva_editorial():
     a = _item(title="A", url="https://a.example")
     b = _item(title="B", url="https://b.example")

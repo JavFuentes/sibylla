@@ -18,8 +18,12 @@ const COMENTARIO_MAX = 240;
 // de firestore.rules. Cuando existan cuentas premium (custom claim 'premium') el
 // servidor sube el suyo; aquí queda el valor por defecto (no premium).
 const LIMITE_COMENTARIOS_DIA = 5;
-// Cooldown de votos (tarjetas y comentarios) — espeja duration.value(5,'s').
-const VOTO_COOLDOWN_MS = 5000;
+// Cooldown de votos (tarjetas y comentarios) — espeja duration.value(5,'s') —
+// con un margen, porque la hora que manda es la del servidor.
+const TURNO_VOTO_MS = 5000 + 600;
+// «Me gusta» dados sin cuenta que esperan su turno para pasar a la cuenta con
+// la que se entró: {uid, tarjetas}. Ver entrarYTraspasar().
+const TRASPASO_KEY = 'sibylla_traspaso';
 // Nombres reservados y con enlace, siempre en minúsculas: idénticos a
 // nombreReservado() y nombreConEnlace() de firestore.rules, que son las que
 // mandan. Aquí sirven para avisar antes de intentar.
@@ -61,11 +65,12 @@ function mapearError(code, TXT) {
   if (!DATA || !DATA.config || !DATA.texts) return;
   const TXT = DATA.texts;
 
-  let auth, db, authApi, fsApi;
+  let auth, db, appApi, authApi, fsApi;
   try {
     const appMod = await import(`${G}/firebase-app.js`);
     const authMod = await import(`${G}/firebase-auth.js`);
     const fsMod = await import(`${G}/firebase-firestore.js`);
+    appApi = appMod;
     authApi = authMod;
     fsApi = fsMod;
     const app = appMod.getApps().length ? appMod.getApp() : appMod.initializeApp(DATA.config);
@@ -104,8 +109,12 @@ function mapearError(code, TXT) {
     };
   })();
 
+  // La cuenta con la que se entró. Con una sesión anónima siguen en null: para
+  // comentar, reportar o recibir el boletín, es como no haber entrado.
   let uid = null;
   let currentUser = null;
+  // Sesión anónima de quien dio un «me gusta» sin cuenta, o null.
+  let anonimo = null;
   const miVoto = new Map();
   const miVotoComentario = new Map();
   const comentariosVotosCargados = new Set();
@@ -140,14 +149,20 @@ function mapearError(code, TXT) {
   function cardIdDe(carta) { return carta && carta.id && carta.id.startsWith('n-') ? carta.id : null; }
   function norm(v) {
     v = v || {};
+    const l = Math.max(0, Number(v.l != null ? v.l : (v.likes || 0)) || 0);
     return {
-      l: Math.max(0, Number(v.l != null ? v.l : (v.likes || 0)) || 0),
+      l,
       d: Math.max(0, Number(v.d != null ? v.d : (v.dislikes || 0)) || 0),
       c: Math.max(0, Number(v.c != null ? v.c : (v.comments || 0)) || 0),
+      la: Math.min(l, Math.max(0, Number(v.la) || 0)), // parte de `l` dada sin cuenta
     };
   }
-  function score(v) { v = norm(v); return v.l - v.d + 2 * v.c; }
-  function textoConteo(n) { return n === 0 ? '0' : String(n); }
+  // «Me gusta» sin cuenta +1, con cuenta +3, «no me gusta» -3, comentario +5.
+  // Debe coincidir con _puntaje_social_card() de sibylla/web.py.
+  function score(v) { v = norm(v); return v.la + 3 * (v.l - v.la) - 3 * v.d + 5 * v.c; }
+  // El cero no se escribe: sin votos ni comentarios queda sólo el icono (el CSS
+  // saca del flujo el contador vacío). El número aparece desde el primero.
+  function textoConteo(n) { return n > 0 ? String(n) : ''; }
   function format(tpl, vals) {
     return String(tpl || '').replace(/\{(\w+)\}/g, (_m, k) => vals[k] != null ? String(vals[k]) : '');
   }
@@ -447,6 +462,52 @@ function mapearError(code, TXT) {
     if (lk) lk.setAttribute('aria-pressed', String(v === 1));
     if (dk) dk.setAttribute('aria-pressed', String(v === -1));
   }
+  function pintarMisVotos() {
+    document.querySelectorAll('.soc-grupo').forEach((g) => {
+      const cardId = g.getAttribute('data-card');
+      if (!enVuelo.has(cardId)) pintarVotoPropio(g, miVoto.get(cardId));
+    });
+  }
+
+  // Quién vota: la sesión que haya o, si no hay ninguna, una anónima. Nace aquí,
+  // con el primer «me gusta», y nunca al cargar la página: quien sólo lee no
+  // recibe ningún identificador.
+  let creandoAnonimo = null;
+  async function votante() {
+    await auth.authStateReady();
+    if (auth.currentUser) return auth.currentUser;
+    if (!creandoAnonimo) {
+      creandoAnonimo = authApi.signInAnonymously(auth).finally(() => { creandoAnonimo = null; });
+    }
+    return (await creandoAnonimo).user;
+  }
+
+  const pausa = (ms) => new Promise((listo) => { setTimeout(listo, Math.max(0, ms)); });
+  let ultimoVotoMs = 0;
+  let traspasando = false;
+  // Mientras el traspaso escribe en segundo plano, el voto del lector espera su
+  // turno en vez de chocar con el cooldown de las reglas.
+  async function turnoDeVoto() {
+    if (traspasando) await pausa(ultimoVotoMs + TURNO_VOTO_MS - Date.now());
+  }
+
+  // Escribe un voto de tarjeta: con cuenta, en `votes`; sin ella, en
+  // `votosAnonimos`, que sólo guarda «me gusta» y por eso no lleva `value`.
+  // Va en batch con users/{uid}: lastVoteAt es el cooldown de 5 s (tarjetas y
+  // comentarios) y `ultimoVoto`, la marca por id con la que las reglas aceptan
+  // una sola escritura limitada por batch. Quitar un voto no lleva nada de esto:
+  // no crea contenido, y al toggle-off/on rápido lo frena el gate del create.
+  async function guardarVoto(user, cardId, value) {
+    const id = `${cardId}_${user.uid}`;
+    const ts = fsApi.serverTimestamp();
+    const batch = fsApi.writeBatch(db);
+    if (user.isAnonymous) batch.set(fsApi.doc(db, 'votosAnonimos', id), { card: cardId, uid: user.uid, ts });
+    else batch.set(fsApi.doc(db, 'votes', id), { card: cardId, uid: user.uid, value, ts });
+    batch.set(fsApi.doc(db, 'users', user.uid), { lastVoteAt: ts, ultimoVoto: id }, { merge: true });
+    await batch.commit();
+    ultimoVotoMs = Date.now();
+  }
+
   async function votar(btn) {
     const grupo = btn.closest('.soc-grupo');
     if (!grupo) return;
@@ -454,44 +515,56 @@ function mapearError(code, TXT) {
     const value = Number(btn.getAttribute('data-vote'));
     if (!cardId || (value !== 1 && value !== -1)) return;
     if (btn.classList.contains('is-locked')) return;
-    if (!uid) { abrirAuth('vote'); return; }
+    // El «me gusta» no pide cuenta; el «no me gusta», sí.
+    if (!uid && value === -1) { abrirAuth('dislike'); return; }
     if (enVuelo.has(cardId)) return;
     enVuelo.add(cardId);
 
     const previo = miVoto.get(cardId);
     const nuevo = previo === value ? 0 : value;
+    // Un «me gusta» en cola de traspaso se ve marcado, pero el servidor aún no
+    // lo tiene: ni se descuenta ni hay nada que borrar.
+    const enCola = enTraspaso(cardId);
     const base = norm(conteos.get(cardId));
     const proy = norm(base);
-    if (previo === 1) proy.l--; else if (previo === -1) proy.d--;
-    if (nuevo === 1) proy.l++; else if (nuevo === -1) proy.d++;
+    if (!enCola && previo === 1) { proy.l--; if (!uid) proy.la--; } else if (previo === -1) proy.d--;
+    if (nuevo === 1) { proy.l++; if (!uid) proy.la++; } else if (nuevo === -1) proy.d++;
     pintarVotoPropio(grupo, nuevo);
     pintarConteo(cardId, proy);
     holdHasta.set(cardId, Date.now() + CONTEOS_HOLD_MS);
+    const deshacer = () => {
+      holdHasta.delete(cardId);
+      pintarVotoPropio(grupo, miVoto.get(cardId));
+      pintarConteo(cardId, base);
+    };
 
     try {
-      const ref = fsApi.doc(db, 'votes', `${cardId}_${uid}`);
-      if (nuevo === 0) {
-        await fsApi.deleteDoc(ref);
+      if (nuevo === 0 && enCola) {
         miVoto.delete(cardId);
       } else {
-        // Cooldown de 5 s (tarjetas y comentarios): el voto va en batch con
-        // users/{uid}.lastVoteAt, que las reglas usan como gate. Quitar el voto
-        // (delete, rama nuevo===0) NO lleva lastVoteAt: no crea contenido y el
-        // toggle-off/on rápido lo frena el gate del create. `ultimoVoto` es la
-        // marca por id: las reglas aceptan una sola escritura limitada por
-        // batch (la que coincide con la marca), no una por marca de tiempo.
-        const batch = fsApi.writeBatch(db);
-        batch.set(ref, { card: cardId, uid, value: nuevo, ts: fsApi.serverTimestamp() });
-        batch.set(fsApi.doc(db, 'users', uid), {
-          lastVoteAt: fsApi.serverTimestamp(), ultimoVoto: `${cardId}_${uid}`,
-        }, { merge: true });
-        await batch.commit();
-        miVoto.set(cardId, nuevo);
+        let user;
+        try { user = await votante(); } catch (e) {
+          if (e && e.code === 'auth/network-request-failed') throw e;
+          // Sin sesiones anónimas (p. ej. el proveedor apagado en la consola),
+          // votar vuelve a pedir cuenta.
+          console.warn('[sibylla/social] voto sin cuenta:', (e && e.code) || e);
+          deshacer();
+          abrirAuth('vote');
+          return;
+        }
+        if (nuevo === 0) {
+          await fsApi.deleteDoc(fsApi.doc(db, user.isAnonymous ? 'votosAnonimos' : 'votes', `${cardId}_${user.uid}`));
+          miVoto.delete(cardId);
+        } else {
+          await turnoDeVoto();
+          await guardarVoto(user, cardId, nuevo);
+          miVoto.set(cardId, nuevo);
+          holdHasta.set(cardId, Date.now() + CONTEOS_HOLD_MS);
+        }
       }
+      if (enCola) sacarDeTraspaso(cardId);
     } catch (e) {
-      holdHasta.delete(cardId);
-      pintarVotoPropio(grupo, previo);
-      pintarConteo(cardId, base);
+      deshacer();
       toastGlobal(e && e.code === 'permission-denied'
         ? (TXT.social_vote_rate || TXT.social_vote_error)
         : TXT.social_vote_error);
@@ -499,6 +572,170 @@ function mapearError(code, TXT) {
     } finally {
       enVuelo.delete(cardId);
     }
+  }
+
+  // ----- De «sin cuenta» a la cuenta -----
+  // Los «me gusta» dados sin cuenta se conservan al entrar y nunca cuentan
+  // doble. Hay dos casos:
+  //  - Cuenta nueva: se vincula a la sesión anónima y conserva el uid. Cada voto
+  //    se convierte en un batch que borra el anónimo y crea el de la cuenta; las
+  //    reglas lo aceptan sin espera.
+  //  - Cuenta que ya existía: cambia el uid. Se borran los anónimos, se entra, y
+  //    se vuelven a dar desde la cuenta, de a uno por turno (la cola).
+
+  let traspaso = { uid: null, tarjetas: [] };
+  try {
+    const t = JSON.parse(localStorage.getItem(TRASPASO_KEY) || 'null');
+    if (t && typeof t.uid === 'string' && Array.isArray(t.tarjetas)) traspaso = t;
+  } catch (e) { /* sin cola pendiente */ }
+  function fijarTraspaso(dueno, tarjetas) {
+    traspaso = { uid: dueno, tarjetas };
+    try {
+      if (tarjetas.length) localStorage.setItem(TRASPASO_KEY, JSON.stringify(traspaso));
+      else localStorage.removeItem(TRASPASO_KEY);
+    } catch (e) { /* la cola vive sólo en memoria */ }
+  }
+  function enTraspaso(cardId) { return !!uid && traspaso.uid === uid && traspaso.tarjetas.includes(cardId); }
+  function sacarDeTraspaso(cardId) {
+    fijarTraspaso(traspaso.uid, traspaso.tarjetas.filter((id) => id !== cardId));
+  }
+
+  // Requiere miVoto cargado: si la cuenta ya votó una tarjeta, manda su voto.
+  async function reanudarTraspaso(user) {
+    if (traspaso.uid !== user.uid) return;
+    fijarTraspaso(user.uid, traspaso.tarjetas.filter((id) => !miVoto.has(id)));
+    traspaso.tarjetas.forEach((id) => miVoto.set(id, 1));
+    pintarMisVotos();
+    if (traspasando) return;
+    traspasando = true;
+    let fallos = 0;
+    while (uid === user.uid && enTraspaso(traspaso.tarjetas[0])) {
+      const espera = ultimoVotoMs + TURNO_VOTO_MS - Date.now();
+      if (espera > 0 || enVuelo.size || enVueloComentario.size) {
+        await pausa(Math.max(espera, 300));
+        continue;
+      }
+      const cardId = traspaso.tarjetas[0];
+      enVuelo.add(cardId);
+      try {
+        await guardarVoto(user, cardId, 1);
+        sacarDeTraspaso(cardId);
+        fallos = 0;
+      } catch (e) {
+        // Lo normal es un voto reciente desde otro dispositivo: se reintenta.
+        console.warn('[sibylla/social] traspaso:', (e && e.code) || e);
+        ultimoVotoMs = Date.now();
+        fallos += 1;
+        if (fallos >= 3) {
+          fallos = 0;
+          sacarDeTraspaso(cardId);
+          miVoto.delete(cardId);
+        }
+      } finally {
+        enVuelo.delete(cardId);
+      }
+      pintarMisVotos();
+    }
+    traspasando = false;
+  }
+
+  async function convertirAnonimo(user, cardId) {
+    const id = `${cardId}_${user.uid}`;
+    enVuelo.add(cardId);
+    try {
+      const batch = fsApi.writeBatch(db);
+      batch.delete(fsApi.doc(db, 'votosAnonimos', id));
+      batch.set(fsApi.doc(db, 'votes', id), { card: cardId, uid: user.uid, value: 1, ts: fsApi.serverTimestamp() });
+      await batch.commit();
+    } catch (e) {
+      // Sigue contando como anónimo; se reintenta en la próxima visita.
+      console.warn('[sibylla/social] convertir voto:', (e && e.code) || e);
+    } finally {
+      enVuelo.delete(cardId);
+    }
+  }
+
+  // Borra los «me gusta» de la sesión anónima y devuelve sus tarjetas. Sólo
+  // devuelve lo que de verdad se borró: lo demás ya cuenta como anónimo.
+  async function retirarAnonimos(user) {
+    const retiradas = [];
+    try {
+      const { docs } = await fsApi.getDocs(fsApi.query(
+        fsApi.collection(db, 'votosAnonimos'), fsApi.where('uid', '==', user.uid)));
+      for (let i = 0; i < docs.length; i += 400) {
+        const tramo = docs.slice(i, i + 400);
+        const batch = fsApi.writeBatch(db);
+        tramo.forEach((d) => batch.delete(d.ref));
+        await batch.commit();
+        tramo.forEach((d) => retiradas.push(d.data().card));
+      }
+    } catch (e) {
+      console.warn('[sibylla/social] retirar votos sin cuenta:', (e && e.code) || e);
+    }
+    return retiradas;
+  }
+
+  // Entra a una cuenta que ya existe. `entrar(auth)` hace el inicio de sesión.
+  // Con una sesión anónima abierta, primero se entra en una instancia aparte, en
+  // memoria: así la anónima no se suelta hasta saber que la cuenta es buena (una
+  // contraseña mala no pierde nada) y sus votos se borran con su propia sesión.
+  async function entrarYTraspasar(entrar) {
+    const previo = anonimo;
+    if (!previo) { await entrar(auth); return; }
+    const app = appApi.initializeApp(DATA.config, 'sibylla-entrada');
+    try {
+      const aparte = authApi.initializeAuth(app, { persistence: authApi.inMemoryPersistence });
+      const { user } = await entrar(aparte);
+      const tarjetas = await retirarAnonimos(previo);
+      if (tarjetas.length) fijarTraspaso(user.uid, tarjetas);
+      await authApi.updateCurrentUser(auth, user);
+      // El identificador anónimo ya no sirve. Si no se puede borrar (Firebase
+      // puede pedir una sesión reciente), queda sin votos y no pasa nada.
+      try {
+        await authApi.updateCurrentUser(aparte, previo);
+        await authApi.deleteUser(aparte.currentUser);
+      } catch (e) { console.warn('[sibylla/social] sesión anónima:', (e && e.code) || e); }
+    } finally {
+      appApi.deleteApp(app).catch(() => {});
+    }
+  }
+
+  // Cuenta nueva sobre la sesión anónima: mismo uid. Vincular no dispara
+  // onAuthStateChanged, así que la sesión se pinta a mano.
+  async function terminarVinculo(user) {
+    try {
+      // Vincular Google no copia el nombre ni la foto al perfil, como sí hace
+      // entrar con Google directamente.
+      const google = user.providerData.find((p) => p.providerId === 'google.com');
+      if (google && !user.displayName && google.displayName) {
+        await authApi.updateProfile(user, { displayName: google.displayName, photoURL: google.photoURL || null });
+      }
+      // El token debe dejar de decir «anonymous»: las reglas miran el proveedor.
+      await user.getIdToken(true);
+    } catch (e) { console.warn('[sibylla/social] vincular:', (e && e.code) || e); }
+    pintarSesion(user);
+  }
+
+  async function entrarConGoogle() {
+    const provider = new authApi.GoogleAuthProvider();
+    if (!anonimo) { await authApi.signInWithPopup(auth, provider); return; }
+    try {
+      const { user } = await authApi.linkWithPopup(anonimo, provider);
+      await terminarVinculo(user);
+    } catch (e) {
+      const yaExiste = e && ['auth/credential-already-in-use', 'auth/email-already-in-use'].includes(e.code);
+      const credencial = yaExiste ? authApi.GoogleAuthProvider.credentialFromError(e) : null;
+      if (!credencial) throw e;
+      await entrarYTraspasar((a) => authApi.signInWithCredential(a, credencial));
+    }
+  }
+
+  async function registrarse(email, pass) {
+    if (!anonimo) return (await authApi.createUserWithEmailAndPassword(auth, email, pass)).user;
+    const credencial = authApi.EmailAuthProvider.credential(email, pass);
+    const { user } = await authApi.linkWithCredential(anonimo, credencial);
+    await terminarVinculo(user);
+    return user;
   }
 
   function fechaRel(ts) {
@@ -1182,12 +1419,14 @@ function mapearError(code, TXT) {
       } else {
         // Mismo cooldown de 5 s que los votos de tarjeta (users.lastVoteAt
         // compartido). El delete del toggle-off queda sin gate.
+        await turnoDeVoto();
         const batch = fsApi.writeBatch(db);
         batch.set(ref, { comment: commentId, card: cardId, uid, value: nuevo, ts: fsApi.serverTimestamp() });
         batch.set(fsApi.doc(db, 'users', uid), {
           lastVoteAt: fsApi.serverTimestamp(), ultimoVoto: `${commentId}_${uid}`,
         }, { merge: true });
         await batch.commit();
+        ultimoVotoMs = Date.now();
         miVotoComentario.set(commentId, nuevo);
       }
     } catch (e) {
@@ -1346,6 +1585,7 @@ function mapearError(code, TXT) {
       ? document.activeElement : sesionEntrar;
     authSub.textContent = motivo === 'comment' ? authSub.getAttribute('data-comment')
       : motivo === 'newsletter' ? authSub.getAttribute('data-newsletter')
+      : motivo === 'dislike' ? authSub.getAttribute('data-dislike')
       : authSub.getAttribute('data-vote');
     intencionBoletin = motivo === 'newsletter';
     mostrarMsgAuth('');
@@ -1368,8 +1608,7 @@ function mapearError(code, TXT) {
   });
   authAlternar.addEventListener('click', () => setModo(!modoRegistro));
   document.getElementById('auth-google').addEventListener('click', () => {
-    const provider = new authApi.GoogleAuthProvider();
-    authApi.signInWithPopup(auth, provider).catch((e) => {
+    entrarConGoogle().catch((e) => {
       const msg = mapearError(e && e.code, TXT);
       if (msg) mostrarMsgAuth(msg);
     });
@@ -1382,11 +1621,10 @@ function mapearError(code, TXT) {
     try {
       if (modoRegistro) {
         registroReciente = true;
-        const cred = await authApi.createUserWithEmailAndPassword(auth, email, pass);
-        await authApi.sendEmailVerification(cred.user);
+        await authApi.sendEmailVerification(await registrarse(email, pass));
         mostrarMsgAuth(TXT.social_verify_sent, true);
       } else {
-        await authApi.signInWithEmailAndPassword(auth, email, pass);
+        await entrarYTraspasar((a) => authApi.signInWithEmailAndPassword(a, email, pass));
       }
     } catch (err) {
       registroReciente = false;
@@ -1413,16 +1651,27 @@ function mapearError(code, TXT) {
   const sesionApodoMsg = document.getElementById('sesion-apodo-msg');
   const NICK_COOLDOWN_MS = 30 * 24 * 60 * 60 * 1000; // 1 cambio de apodo al mes
 
+  // Votos propios: los de la cuenta y los dados sin ella. Que una cuenta tenga
+  // de los segundos significa que acaba de crearse sobre una sesión anónima (o
+  // que esa conversión quedó a medias): se convierten aquí.
   async function cargarMisVotos(user) {
     miVoto.clear();
+    const leer = async (coleccion) => (await fsApi.getDocs(fsApi.query(
+      fsApi.collection(db, coleccion), fsApi.where('uid', '==', user.uid)))).docs.map((d) => d.data());
     try {
-      const snap = await fsApi.getDocs(fsApi.query(fsApi.collection(db, 'votes'), fsApi.where('uid', '==', user.uid)));
-      snap.forEach((d) => {
-        const data = d.data();
-        if (data && data.card && (data.value === 1 || data.value === -1)) miVoto.set(data.card, data.value);
-      });
+      const [votos, sueltos] = await Promise.all([
+        user.isAnonymous ? [] : leer('votes'), leer('votosAnonimos'),
+      ]);
+      if (!auth.currentUser || auth.currentUser.uid !== user.uid) return;
+      votos.forEach((v) => { if (v.card && (v.value === 1 || v.value === -1)) miVoto.set(v.card, v.value); });
+      sueltos.forEach((v) => { if (!miVoto.has(v.card)) miVoto.set(v.card, 1); });
+      if (!user.isAnonymous) {
+        pintarMisVotos();
+        sueltos.forEach((v) => convertirAnonimo(user, v.card));
+        reanudarTraspaso(user);
+      }
     } catch (e) { console.warn('[sibylla/social] mis votos:', (e && e.code) || e); }
-    document.querySelectorAll('.soc-grupo').forEach((g) => pintarVotoPropio(g, miVoto.get(g.getAttribute('data-card'))));
+    pintarMisVotos();
   }
   function inicial(user) { return (user.displayName || user.email || '?').trim().charAt(0).toUpperCase(); }
   function pintarAvatar(user) {
@@ -1455,6 +1704,10 @@ function mapearError(code, TXT) {
     } catch (e) { console.warn('[sibylla/social] cuenta:', (e && e.code) || e); }
   }
   function pintarSesion(user) {
+    // Una sesión anónima no es una cuenta: salvo por sus «me gusta», el sitio
+    // sigue como si nadie hubiera entrado.
+    anonimo = user && user.isAnonymous ? user : null;
+    if (anonimo) user = null;
     if (!user || user.uid !== uid) cuentaOficial = false;
     currentUser = user || null;
     uid = user ? user.uid : null;
@@ -1496,7 +1749,7 @@ function mapearError(code, TXT) {
       miVoto.clear();
       miVotoComentario.clear();
       comentariosVotosCargados.clear();
-      document.querySelectorAll('.soc-grupo').forEach((g) => pintarVotoPropio(g, undefined));
+      if (anonimo) cargarMisVotos(anonimo); else pintarMisVotos();
       document.querySelectorAll('.comentarios-panel').forEach((panel) => pintarTodosVotosComentarios(panel));
       if (CORREO && !CORREO.hidden) pintarBoletin();
     }

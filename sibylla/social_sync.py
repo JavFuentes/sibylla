@@ -60,6 +60,8 @@ def _parse_conteos_doc(payload: dict[str, Any]) -> dict[str, dict[str, int]]:
             "l": max(0, _int_value(card_fields.get("l"))),
             "d": max(0, _int_value(card_fields.get("d"))),
             "c": max(0, _int_value(card_fields.get("c"))),
+            # Parte de `l` dada sin cuenta; las entradas viejas no la traen.
+            "la": max(0, _int_value(card_fields.get("la"))),
         }
     return out
 
@@ -127,7 +129,7 @@ def _fetch_conteos_anon(api_key: str, project_id: str) -> dict[str, dict[str, in
 
 def fetch_conteos(api_key: str = FIREBASE_API_KEY,
                   project_id: str = FIREBASE_PROJECT_ID) -> dict[str, dict[str, int]]:
-    """Lee ``agregados/conteos`` y devuelve ``{cardId: {l,d,c}}``.
+    """Lee ``agregados/conteos`` y devuelve ``{cardId: {l,d,c,la}}``.
 
     Usa *service account* si hay credenciales (sobrevive al Enforce de App
     Check); si no, o si la lectura autenticada falla, cae al REST anónimo. Todo

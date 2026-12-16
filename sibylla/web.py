@@ -561,9 +561,17 @@ def _tarjeta(it: NewsItem, months: list[str], no_date: str,
 
 
 def _puntaje_social_card(card: dict, conteos: dict[str, dict]) -> int:
-    """Puntaje social de una tarjeta renderizada: likes - dislikes + 2*comentarios."""
+    """Puntaje social de una tarjeta renderizada.
+
+    «Me gusta» sin cuenta +1, con cuenta +3, «no me gusta» -3, comentario +5.
+    `l` es el total de «me gusta» y `la` la parte sin cuenta (0 si falta). Debe
+    coincidir con `score()` de static/social.js.
+    """
     vals = conteos.get(card.get("id"), {}) if conteos else {}
-    return int(vals.get("l", 0) or 0) - int(vals.get("d", 0) or 0) + 2 * int(vals.get("c", 0) or 0)
+    likes, dislikes, comentarios, anonimos = (
+        max(0, int(vals.get(k, 0) or 0)) for k in ("l", "d", "c", "la"))
+    anonimos = min(anonimos, likes)
+    return anonimos + 3 * (likes - anonimos) - 3 * dislikes + 5 * comentarios
 
 
 def _ordenar_cards_por_conteos(cards: list[dict], conteos: dict[str, dict] | None) -> None:

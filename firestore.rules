@@ -67,48 +67,86 @@ service cloud.firestore {
             : !('oficial' in data));
     }
 
+    // ¿La sesión es anónima (sin cuenta)? Nace en static/social.js con el primer
+    // «me gusta» de quien no ha entrado. Sólo puede escribir en votosAnonimos.
+    function esAnonimo() {
+      return request.auth.token.firebase.sign_in_provider == 'anonymous';
+    }
+
+    // Espera de 5 s entre votos, común a tarjetas y comentarios, con cuenta o
+    // sin ella. El voto va en un batch con users/{uid}, que lleva la hora y la
+    // marca por id (ver marcasValidas): una sola escritura por batch.
+    function respetaEspera(voteId) {
+      return getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.lastVoteAt == request.time
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.ultimoVoto == voteId
+        && (!exists(/databases/$(database)/documents/users/$(request.auth.uid))
+            || !('lastVoteAt' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data)
+            || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.lastVoteAt
+               < request.time - duration.value(5, 's'));
+    }
+
+    // Quien votó sin cuenta y después crea una conserva el uid: su «me gusta»
+    // anónimo pasa a `votes`. No lleva espera porque el mismo batch borra el
+    // anónimo, así que cada uno se convierte una sola vez.
+    function convierteAnonimo(voteId) {
+      return request.resource.data.value == 1
+        && exists(/databases/$(database)/documents/votosAnonimos/$(voteId));
+    }
+
     // ¿El write cambia alguna de estas claves respecto al estado anterior?
     function cambio(claves) {
       return request.resource.data.diff(resource.data).affectedKeys().hasAny(claves);
     }
 
     // Votos: doc id = <cardId>_<uid>. Un voto por usuario y tarjeta por
-    // construcción del id. Se conserva la decisión de Fase 1: votar no exige
-    // correo verificado. Cooldown de 5 s entre votos (tarjetas y comentarios)
-    // vía users/{uid}.lastVoteAt; quitar un voto (delete) no crea contenido y
-    // queda libre — el gate del create frena el bucle toggle-off/on rápido.
+    // construcción del id. Votar aquí exige cuenta, pero no correo verificado.
+    // Cooldown de 5 s entre votos (respetaEspera); quitar un voto (delete) no
+    // crea contenido y queda libre — el gate del create frena el bucle
+    // toggle-off/on rápido.
     // Sólo el dueño lee sus votos: las queries del cliente deben filtrar por su
     // uid. El total de cada tarjeta es público en agregados/conteos.
     match /votes/{voteId} {
       allow read: if request.auth != null && resource.data.uid == request.auth.uid;
       allow create: if request.auth != null
+        && !esAnonimo()
         && request.resource.data.keys().hasOnly(['card', 'uid', 'value', 'ts'])
         && request.resource.data.uid == request.auth.uid
         && voteId == request.resource.data.card + '_' + request.auth.uid
         && cardValida(request.resource.data.card)
         && request.resource.data.value in [1, -1]
         && request.resource.data.ts == request.time
-        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.lastVoteAt == request.time
-        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.ultimoVoto == voteId
-        && (!exists(/databases/$(database)/documents/users/$(request.auth.uid))
-            || !('lastVoteAt' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data)
-            || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.lastVoteAt
-               < request.time - duration.value(5, 's'));
+        // Una misma persona no cuenta dos veces en una tarjeta.
+        && !existsAfter(/databases/$(database)/documents/votosAnonimos/$(voteId))
+        && (convierteAnonimo(voteId) || respetaEspera(voteId));
       allow update: if request.auth != null
+        && !esAnonimo()
         && resource.data.uid == request.auth.uid
         && request.resource.data.keys().hasOnly(['card', 'uid', 'value', 'ts'])
         && request.resource.data.card == resource.data.card
         && request.resource.data.uid == resource.data.uid
         && request.resource.data.value in [1, -1]
         && request.resource.data.ts == request.time
-        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.lastVoteAt == request.time
-        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.ultimoVoto == voteId
-        && (!exists(/databases/$(database)/documents/users/$(request.auth.uid))
-            || !('lastVoteAt' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data)
-            || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.lastVoteAt
-               < request.time - duration.value(5, 's'));
+        && respetaEspera(voteId);
       allow delete: if request.auth != null
         && resource.data.uid == request.auth.uid;
+    }
+
+    // «Me gusta» sin cuenta: doc id = <cardId>_<uid anónimo>. No lleva `value`:
+    // aquí sólo cabe un «me gusta». Se da y se quita, no se edita. Va aparte de
+    // `votes` para que nunca se confunda con el voto de una cuenta. El dueño lo
+    // borra con cualquier proveedor, porque al crear la cuenta conserva el uid.
+    match /votosAnonimos/{voteId} {
+      allow read: if request.auth != null && resource.data.uid == request.auth.uid;
+      allow create: if request.auth != null
+        && esAnonimo()
+        && request.resource.data.keys().hasOnly(['card', 'uid', 'ts'])
+        && request.resource.data.uid == request.auth.uid
+        && voteId == request.resource.data.card + '_' + request.auth.uid
+        && cardValida(request.resource.data.card)
+        && request.resource.data.ts == request.time
+        && !existsAfter(/databases/$(database)/documents/votes/$(voteId))
+        && respetaEspera(voteId);
+      allow delete: if request.auth != null && resource.data.uid == request.auth.uid;
     }
 
     // Comentarios: lectura pública solo de visibles. Las queries de lista deben
@@ -174,13 +212,14 @@ service cloud.firestore {
         );
     }
 
-    // Votos en comentarios: un voto por usuario por comentario. No exige correo
-    // verificado, igual que los votos de tarjeta. Cooldown de 5 s compartido
-    // con los votos de tarjeta vía users/{uid}.lastVoteAt. Sólo el dueño los
-    // lee; el total es público en el propio comentario (`l` y `d`).
+    // Votos en comentarios: un voto por usuario por comentario. Exige cuenta,
+    // pero no correo verificado, igual que los votos de tarjeta, y comparte con
+    // ellos el cooldown de 5 s. Sólo el dueño los lee; el total es público en el
+    // propio comentario (`l` y `d`).
     match /commentVotes/{voteId} {
       allow read: if request.auth != null && resource.data.uid == request.auth.uid;
       allow create: if request.auth != null
+        && !esAnonimo()
         && request.resource.data.keys().hasOnly(['comment', 'card', 'uid', 'value', 'ts'])
         && request.resource.data.uid == request.auth.uid
         && voteId == request.resource.data.comment + '_' + request.auth.uid
@@ -189,13 +228,9 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/comments/$(request.resource.data.comment))
         && get(/databases/$(database)/documents/comments/$(request.resource.data.comment)).data.card
            == request.resource.data.card
-        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.lastVoteAt == request.time
-        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.ultimoVoto == voteId
-        && (!exists(/databases/$(database)/documents/users/$(request.auth.uid))
-            || !('lastVoteAt' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data)
-            || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.lastVoteAt
-               < request.time - duration.value(5, 's'));
+        && respetaEspera(voteId);
       allow update: if request.auth != null
+        && !esAnonimo()
         && resource.data.uid == request.auth.uid
         && request.resource.data.keys().hasOnly(['comment', 'card', 'uid', 'value', 'ts'])
         && request.resource.data.comment == resource.data.comment
@@ -203,12 +238,7 @@ service cloud.firestore {
         && request.resource.data.uid == resource.data.uid
         && request.resource.data.value in [1, -1]
         && request.resource.data.ts == request.time
-        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.lastVoteAt == request.time
-        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.ultimoVoto == voteId
-        && (!exists(/databases/$(database)/documents/users/$(request.auth.uid))
-            || !('lastVoteAt' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data)
-            || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.lastVoteAt
-               < request.time - duration.value(5, 's'));
+        && respetaEspera(voteId);
       allow delete: if request.auth != null && resource.data.uid == request.auth.uid;
     }
 

@@ -40,6 +40,12 @@ async function countVotes(card) {
   };
 }
 
+// «Me gusta» dados sin cuenta (votosAnonimos no guarda otra cosa).
+async function countAnonimos(card) {
+  const snap = await db.collection('votosAnonimos').where('card', '==', card).count().get();
+  return Math.max(0, Number((snap.data() || {}).count || 0));
+}
+
 async function countComments(card) {
   const visibles = await db.collection('comments')
     .where('card', '==', card)
@@ -105,13 +111,20 @@ async function recomputeCard(card) {
     return;
   }
   const votos = await countVotes(card);
+  const anonimos = await countAnonimos(card);
   const comentarios = await countComments(card);
+  // `l` es el total que se muestra; `la`, la parte dada sin cuenta, que pesa
+  // menos en el orden (_puntaje_social_card en sibylla/web.py).
   await db.collection('agregados').doc('conteos').set({
-    [card]: { l: votos.l, d: votos.d, c: comentarios },
+    [card]: { l: votos.l + anonimos, d: votos.d, c: comentarios, la: anonimos },
   }, { merge: true });
 }
 
 exports.onVoteWritten = onDocumentWritten('votes/{voteId}', async (event) => {
+  await recomputeCard(cardFromEvent(event));
+});
+
+exports.onVotoAnonimoWritten = onDocumentWritten('votosAnonimos/{voteId}', async (event) => {
   await recomputeCard(cardFromEvent(event));
 });
 

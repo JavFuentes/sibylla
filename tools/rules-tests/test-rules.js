@@ -582,6 +582,139 @@ test('un batch con varios votos de tarjeta falla', async () => {
   await assertFails(b.commit());
 });
 
+// ---------------------------------------------------------------------------
+// «Me gusta» sin cuenta (votosAnonimos)
+// ---------------------------------------------------------------------------
+
+// Sesión anónima de Firebase: token sin correo ni nombre.
+function anonimo(uid = 'anon') {
+  return env.authenticatedContext(uid, { firebase: { sign_in_provider: 'anonymous', identities: {} } }).firestore();
+}
+
+// El mismo uid después de crear la cuenta: Firebase conserva el uid y cambia el
+// proveedor del token.
+function vinculado(uid = 'anon') {
+  return authed(uid, true, 'Alicia', `${uid}@example.com`, {
+    firebase: { sign_in_provider: 'google.com', identities: {} },
+  });
+}
+
+async function darAnonimo(db, opts = {}) {
+  const { cardId = CARD, uid = 'anon', id = `${cardId}_${uid}`, extra = {} } = opts;
+  const b = writeBatch(db);
+  b.set(doc(db, 'votosAnonimos', id), { card: cardId, uid, ts: serverTimestamp(), ...extra });
+  b.set(doc(db, 'users', uid), { lastVoteAt: serverTimestamp(), ultimoVoto: id }, { merge: true });
+  await b.commit();
+}
+
+async function seedAnonimo(uid = 'anon', cards = [CARD]) {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    for (const card of cards) {
+      await setDoc(doc(db, 'votosAnonimos', `${card}_${uid}`), { card, uid, ts: new Date() });
+    }
+  });
+}
+
+test('sin cuenta se da y se quita un «me gusta»', async () => {
+  const db = anonimo();
+  await assertSucceeds(darAnonimo(db));
+  await assertSucceeds(deleteDoc(doc(db, 'votosAnonimos', `${CARD}_anon`)));
+});
+
+test('el «me gusta» sin cuenta rechaza id ajeno, campos de más y tarjeta inválida', async () => {
+  const db = anonimo();
+  await assertFails(darAnonimo(db, { id: `${CARD}_otro` }));
+  await assertFails(darAnonimo(db, { extra: { uid: 'otro' } }));
+  await assertFails(darAnonimo(db, { extra: { value: -1 } }));
+  await assertFails(darAnonimo(db, { cardId: 'n-card' }));
+});
+
+test('sin cuenta no se vota en votes ni en comentarios, ni se comenta', async () => {
+  await seedComment('c1');
+  const db = anonimo();
+  await assertFails(createCardVote(db, { uid: 'anon', value: 1 }));
+  await assertFails(createCardVote(db, { uid: 'anon', value: -1 }));
+  await assertFails(createVote(db, { uid: 'anon' }));
+  await assertFails(createComment(db, { id: 'k1', uid: 'anon' }));
+});
+
+test('una sesión anónima no cambia un voto de cuenta del mismo uid', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'votes', `${CARD}_anon`), { card: CARD, uid: 'anon', value: 1, ts: new Date() });
+  });
+  await assertFails(createCardVote(anonimo(), { uid: 'anon', value: -1 }));
+  await assertFails(darAnonimo(anonimo()));
+});
+
+test('una cuenta no escribe en votosAnonimos', async () => {
+  await assertFails(darAnonimo(vinculado()));
+  await assertFails(darAnonimo(env.unauthenticatedContext().firestore()));
+});
+
+test('la espera de 5 s rige también sin cuenta', async () => {
+  const db = anonimo();
+  await seedLastVoteAt('anon', new Date(Date.now() - 2000));
+  await assertFails(darAnonimo(db));
+  await seedLastVoteAt('anon', new Date(Date.now() - 6000));
+  await assertSucceeds(darAnonimo(db));
+  await assertFails(setDoc(doc(db, 'votosAnonimos', `${OTRA}_anon`), { card: OTRA, uid: 'anon', ts: serverTimestamp() }));
+});
+
+test('un batch con varios «me gusta» sin cuenta falla', async () => {
+  const db = anonimo();
+  const b = writeBatch(db);
+  for (const card of [CARD, OTRA]) {
+    b.set(doc(db, 'votosAnonimos', `${card}_anon`), { card, uid: 'anon', ts: serverTimestamp() });
+  }
+  b.set(doc(db, 'users', 'anon'), { lastVoteAt: serverTimestamp(), ultimoVoto: `${OTRA}_anon` }, { merge: true });
+  await assertFails(b.commit());
+});
+
+test('el «me gusta» sin cuenta sólo lo lee y lo borra su dueño, y no se edita', async () => {
+  await seedAnonimo('anon');
+  await seedAnonimo('otro');
+  const db = anonimo();
+  await assertSucceeds(getDocs(query(collection(db, 'votosAnonimos'), where('uid', '==', 'anon'))));
+  await assertFails(getDoc(doc(db, 'votosAnonimos', `${CARD}_otro`)));
+  await assertFails(getDocs(collection(db, 'votosAnonimos')));
+  await assertFails(getDocs(query(collection(db, 'votosAnonimos'), where('card', '==', CARD))));
+  await assertFails(deleteDoc(doc(db, 'votosAnonimos', `${CARD}_otro`)));
+  await assertFails(updateDoc(doc(db, 'votosAnonimos', `${CARD}_anon`), { ts: serverTimestamp() }));
+  await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'votosAnonimos', `${CARD}_anon`)));
+});
+
+// Batch que pasa a la cuenta un «me gusta» anónimo del mismo uid, sin espera.
+function convertir(db, cards, { value = 1, borrar = true } = {}) {
+  const b = writeBatch(db);
+  for (const card of cards) {
+    if (borrar) b.delete(doc(db, 'votosAnonimos', `${card}_anon`));
+    b.set(doc(db, 'votes', `${card}_anon`), { card, uid: 'anon', value, ts: serverTimestamp() });
+  }
+  return b.commit();
+}
+
+test('al crear la cuenta, el «me gusta» pasa a votes sin espera y una sola vez', async () => {
+  await seedAnonimo('anon', [CARD, OTRA]);
+  await seedLastVoteAt('anon', new Date(Date.now() - 1000));
+  const db = vinculado();
+  await assertSucceeds(convertir(db, [CARD]));
+  await assertSucceeds(convertir(db, [OTRA]));
+  // Sin un anónimo que convertir, rige la espera.
+  await assertSucceeds(deleteDoc(doc(db, 'votes', `${CARD}_anon`)));
+  await assertFails(convertir(db, [CARD]));
+});
+
+test('la conversión exige borrar el anónimo, valer 1 y hacerla con cuenta', async () => {
+  await seedAnonimo('anon');
+  await assertFails(convertir(vinculado(), [CARD], { borrar: false }));
+  await assertFails(convertir(vinculado(), [CARD], { value: -1 }));
+  await assertFails(convertir(anonimo(), [CARD]));
+  // Tampoco un voto normal mientras el anónimo siga ahí: contaría doble.
+  await assertFails(createCardVote(vinculado(), { uid: 'anon' }));
+  await assertSucceeds(convertir(vinculado(), [CARD]));
+});
+
 test('un batch con varios comentarios falla aunque el contador suba en 1', async () => {
   const db = authed('alice', true, 'Alicia');
   const b = writeBatch(db);

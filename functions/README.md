@@ -1,7 +1,9 @@
 # Functions de Sibylla
 
-Mantiene `agregados/conteos` con `{cardId: {l, d, c}}` para que el sitio lea un
-solo documento por visita y el build pueda hornear el orden social inicial.
+Mantiene `agregados/conteos` con `{cardId: {l, d, c, la}}` para que el sitio lea
+un solo documento por visita y el build pueda hornear el orden social inicial.
+`l` suma los «me gusta» con cuenta (`votes`) y sin cuenta (`votosAnonimos`); `la`
+es sólo la parte sin cuenta, que pesa menos en el orden.
 
 ## Sólo tarjetas reales
 

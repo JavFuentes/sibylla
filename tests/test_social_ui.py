@@ -49,6 +49,12 @@ def test_contadores_sociales_permanecen_en_flujo_con_separacion():
     assert "bottom:-12px" not in TEMPLATE
 
 
+def test_los_contadores_en_cero_no_se_muestran():
+    """Sin votos ni comentarios queda sólo el icono, no una fila de ceros."""
+    assert "function textoConteo(n) { return n > 0 ? String(n) : ''; }" in SOCIAL_JS
+    assert ".soc-num:empty, .comentario-voto-num:empty{ display:none; }" in TEMPLATE
+
+
 def _patron_reglas(funcion):
     """Expresión de una función de firestore.rules, sin el `(?s).*(…).*` con que
     `matches()` (que compara la cadena entera) busca en cualquier parte."""
@@ -74,9 +80,28 @@ def test_textos_de_la_firma_llegan_a_la_pagina():
         assert f'"{clave}": t.{clave}' in TEMPLATE
 
 
+def test_el_puntaje_del_cliente_es_el_del_build():
+    """score() de social.js y _puntaje_social_card() de web.py pesan igual."""
+    assert "return v.la + 3 * (v.l - v.la) - 3 * v.d + 5 * v.c;" in SOCIAL_JS
+    web_py = (ROOT / "sibylla" / "web.py").read_text(encoding="utf-8")
+    assert "return anonimos + 3 * (likes - anonimos) - 3 * dislikes + 5 * comentarios" in web_py
+
+
+def test_sin_cuenta_el_no_me_gusta_pide_entrar():
+    assert "if (!uid && value === -1) { abrirAuth('dislike'); return; }" in SOCIAL_JS
+    assert 'data-dislike="{{ t.auth_sub_dislike }}"' in TEMPLATE
+
+
 def test_las_consultas_de_votos_filtran_por_la_propia_cuenta():
-    """Las reglas rechazan cualquier consulta de votos sin ese filtro."""
+    """Las reglas rechazan cualquier consulta de votos sin ese filtro.
+
+    Los votos de tarjeta, con cuenta y sin ella, se leen con `leer(coleccion)`
+    en cargarMisVotos; los «me gusta» sin cuenta, también en retirarAnonimos.
+    """
     consultas = re.findall(
-        r"collection\(db, '(?:votes|commentVotes)'\),\s*(.{0,60})", SOCIAL_JS)
-    assert len(consultas) == 2
+        r"collection\(db, (?:'(?:votes|commentVotes|votosAnonimos)'|coleccion)\),\s*(.{0,60})",
+        SOCIAL_JS)
+    assert len(consultas) == 3
     assert all(c.startswith("fsApi.where('uid', '==', ") for c in consultas)
+    # `leer` sólo se usa con colecciones de votos.
+    assert set(re.findall(r"\bleer\('(\w+)'\)", SOCIAL_JS)) == {"votes", "votosAnonimos"}

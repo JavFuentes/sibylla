@@ -25,6 +25,12 @@ async function countVotes(card) {
   };
 }
 
+// «Me gusta» dados sin cuenta (votosAnonimos no guarda otra cosa).
+async function countAnonimos(card) {
+  const snap = await db.collection('votosAnonimos').where('card', '==', card).count().get();
+  return Math.max(0, Number((snap.data() || {}).count || 0));
+}
+
 async function countComments(card) {
   const visibles = await db.collection('comments')
     .where('card', '==', card)
@@ -53,7 +59,11 @@ async function collectCards(collection) {
 }
 
 async function main() {
-  const cards = new Set([...(await collectCards('votes')), ...(await collectCards('comments'))]);
+  const cards = new Set([
+    ...(await collectCards('votes')),
+    ...(await collectCards('votosAnonimos')),
+    ...(await collectCards('comments')),
+  ]);
   // Mismo filtro que la función (index.js, puedeEscribir): sólo tarjetas
   // vigentes o que ya tenían entrada. Así el seed no reabre ids inventados.
   const actual = await db.collection('agregados').doc('conteos').get();
@@ -65,7 +75,8 @@ async function main() {
       continue;
     }
     const votos = await countVotes(card);
-    payload[card] = { l: votos.l, d: votos.d, c: await countComments(card) };
+    const anonimos = await countAnonimos(card);
+    payload[card] = { l: votos.l + anonimos, d: votos.d, c: await countComments(card), la: anonimos };
   }
   if (Object.keys(payload).length) {
     await db.collection('agregados').doc('conteos').set(payload, { merge: true });

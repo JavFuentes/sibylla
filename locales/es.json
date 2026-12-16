@@ -169,6 +169,7 @@
     "auth_nick_locked": "Podrás cambiar tu apodo de nuevo el {date}.",
     "auth_title": "Únete a la conversación",
     "auth_sub_vote": "Inicia sesión para votar.",
+    "auth_sub_dislike": "Para dar «no me gusta» necesitas una cuenta.",
     "auth_sub_comment": "Inicia sesión para comentar.",
     "auth_google": "Continuar con Google",
     "auth_or": "o con tu correo",
