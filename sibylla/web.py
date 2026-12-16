@@ -1442,6 +1442,24 @@ def _write_robots(site_url: str) -> Path:
     return out
 
 
+def _write_security_txt(site_url: str, ahora: datetime) -> Path:
+    """Escribe web/.well-known/security.txt (RFC 9116): a quién avisar si alguien
+    encuentra un fallo de seguridad.
+
+    `Expires` es obligatorio. Se renueva en cada build: si el sitio deja de
+    generarse, el archivo caduca solo y nadie escribe a un contacto abandonado."""
+    expira = (ahora + timedelta(days=180)).strftime("%Y-%m-%dT00:00:00Z")
+    out = SITE_DIR / ".well-known" / "security.txt"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(
+        f"Contact: mailto:{CONTACT_EMAIL}\n"
+        f"Expires: {expira}\n"
+        "Preferred-Languages: es, en\n"
+        f"Canonical: {site_url}/.well-known/security.txt\n",
+        encoding="utf-8")
+    return out
+
+
 def _write_sitemap(site_url: str, lastmod: str,
                    extra_locs: list[str] | None = None) -> Path:
     """Escribe web/sitemap.xml: la portada (index.html) + una entrada por cada
@@ -1714,6 +1732,7 @@ def build_all_sites(items: list[NewsItem], topics: list[str], meta: dict,
 
     # Archivos SEO auxiliares.
     paths.append(_write_robots(site_url))
+    paths.append(_write_security_txt(site_url, ahora))
     # Páginas estáticas de static/ que conviene indexar (además de pub/).
     paginas = [f"{site_url}/{p}" for p in PAGINAS_ESTATICAS_INDEXABLES
                if (STATIC_DIR / p).is_file()]

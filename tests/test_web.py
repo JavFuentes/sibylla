@@ -464,6 +464,49 @@ def test_htaccess_anuncia_llms_txt_con_link():
     assert (web_mod.STATIC_DIR / "llms.txt").is_file()
 
 
+def _cabeceras_htaccess() -> dict[str, str]:
+    htaccess = (web_mod.STATIC_DIR / ".htaccess").read_text(encoding="utf-8")
+    # El servidor de Hostinger sirve `\\"` con la barra literal.
+    assert '\\"' not in "\n".join(
+        l for l in htaccess.splitlines() if not l.strip().startswith("#"))
+    return dict(re.findall(r'^\s*Header set ([\w-]+) "(.*)"$', htaccess, re.M))
+
+
+def test_htaccess_exige_https():
+    hsts = _cabeceras_htaccess()["Strict-Transport-Security"]
+    m = re.fullmatch(r"max-age=(\d+)", hsts)
+    assert m and int(m.group(1)) >= 86400
+
+
+def test_htaccess_solo_el_propio_sitio_enmarca_sus_paginas():
+    """«Acerca» muestra el grafo en un marco: prohibirlos todos la rompería."""
+    cab = _cabeceras_htaccess()
+    csp = dict(d.strip().split(" ", 1) for d in cab["Content-Security-Policy"].split(";"))
+    assert csp["frame-ancestors"] == "'self'"
+    assert cab["X-Frame-Options"] == "SAMEORIGIN"
+    html = render_html([_item(title="A", url="https://a.example")], ["ai"], {},
+                       build_v=1)
+    assert 'data-src="acerca-grafo.html"' in html
+    assert "'self'" in csp["frame-src"].split()
+
+
+def test_security_txt_tiene_contacto_y_caducidad(tmp_path, monkeypatch):
+    monkeypatch.setattr(web_mod, "SITE_DIR", tmp_path)
+    ahora = datetime(2026, 12, 16, 15, 0, tzinfo=timezone.utc)
+    ruta = web_mod._write_security_txt("https://sibylla.cl", ahora)
+    assert ruta == tmp_path / ".well-known" / "security.txt"
+    campos = dict(l.split(": ", 1) for l in
+                  ruta.read_text(encoding="utf-8").splitlines())
+    assert campos["Contact"] == f"mailto:{web_mod.CONTACT_EMAIL}"
+    assert campos["Canonical"] == "https://sibylla.cl/.well-known/security.txt"
+    # RFC 9116 recomienda que la caducidad no pase de un año.
+    assert campos["Expires"] == "2027-06-14T00:00:00Z"
+    # El workflow la sube: los globs de web/ no alcanzan carpetas con punto.
+    flujo = (web_mod.ROOT / ".github/workflows/regenerate.yml").read_text(
+        encoding="utf-8")
+    assert "web/.well-known" in flujo and '"${WELL_KNOWN[@]}"' in flujo
+
+
 # ---------------------------------------------------------------------------
 # _assert_min_items
 # ---------------------------------------------------------------------------

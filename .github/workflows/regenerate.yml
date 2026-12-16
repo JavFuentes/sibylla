@@ -320,8 +320,15 @@ jobs:
           [ -d web/pub ] && PUB_PAGES+=(web/pub)
           echo "→ Páginas de publicaciones (pub/) a subir: ${PUB_PAGES[*]:-(ninguna)}"
 
+          # security.txt (RFC 9116) vive en la carpeta .well-known/, que los globs
+          # de arriba no alcanzan. `scp -r` MERGEA: no toca lo que el hosting
+          # tenga en esa carpeta (p. ej. la validación de certificados).
+          WELL_KNOWN=()
+          [ -d web/.well-known ] && WELL_KNOWN+=(web/.well-known)
+          echo "→ Carpeta .well-known/ a subir: ${WELL_KNOWN[*]:-(ninguna)}"
+
           probar_ssh()     { ssh $SSH_OPTS -p "$PORT" -i ~/.ssh/id_deploy "$DEPLOY_USER@$DEPLOY_HOST" "echo 'SSH OK'"; }
-          subir_web()      { scp $SSH_OPTS -P "$PORT" -i ~/.ssh/id_deploy -r "${PUBLICOS[@]}" "${JSONS[@]}" "${ASSETS[@]}" "${APOD_ARCHIVE[@]}" "${PUB_PAGES[@]}" web/robots.txt web/sitemap.xml "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_PATH/"; }
+          subir_web()      { scp $SSH_OPTS -P "$PORT" -i ~/.ssh/id_deploy -r "${PUBLICOS[@]}" "${JSONS[@]}" "${ASSETS[@]}" "${APOD_ARCHIVE[@]}" "${PUB_PAGES[@]}" "${WELL_KNOWN[@]}" web/robots.txt web/sitemap.xml "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_PATH/"; }
           crear_data_dir() { ssh $SSH_OPTS -p "$PORT" -i ~/.ssh/id_deploy "$DEPLOY_USER@$DEPLOY_HOST" "mkdir -p '$REMOTE_DATA'"; }
           subir_runs()     { scp $SSH_OPTS -P "$PORT" -i ~/.ssh/id_deploy data/runs.json "$DEPLOY_USER@$DEPLOY_HOST:$REMOTE_DATA/runs.json"; }
           subir_xusage()   { scp $SSH_OPTS -P "$PORT" -i ~/.ssh/id_deploy data/x_usage.json "$DEPLOY_USER@$DEPLOY_HOST:$REMOTE_DATA/x_usage.json"; }
