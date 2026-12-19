@@ -16,7 +16,8 @@ import requests
 
 import sibylla.apod as apod_mod
 import sibylla.web as web_mod
-from sibylla.apod import APOD_SOURCE_ID, build_apod_card, build_apod_i18n, fetch_apod
+from sibylla.apod import (APOD_HORA_LIMITE_UTC, APOD_SOURCE_ID, ApodPendiente,
+                          build_apod_card, build_apod_i18n, fetch_apod)
 from sibylla.web import write_apod_sidecar
 
 _APOD = {
@@ -328,6 +329,52 @@ def test_fetch_apod_hoy_se_calcula_en_utc(monkeypatch):
                         (seen.append(url), _FakeResponse(_WP_APOD))[1])
     assert fetch_apod("") is not None
     assert seen == ["https://science.nasa.gov/wp-json/wp/v2/apod-basic/261018"]
+
+
+# ---------------------------------------------------------------------------
+# APOD de hoy todavia sin publicar (404 de madrugada UTC)
+# ---------------------------------------------------------------------------
+def _fijar_reloj(monkeypatch, hora):
+    class _Clock(datetime):
+        @classmethod
+        def now(cls, tz):
+            return cls(2026, 10, 18, hora, 30, tzinfo=tz)
+    monkeypatch.setattr(apod_mod, "datetime", _Clock)
+
+
+def test_404_de_hoy_de_madrugada_es_pendiente(monkeypatch):
+    """El cron atrasado que cae pasada la medianoche UTC pide un APOD que NASA
+    aun no publica: eso no es un fallo."""
+    _fijar_reloj(monkeypatch, 3)
+    monkeypatch.setattr(requests, "get", lambda *a, **k: _FakeResponse({}, status=404))
+    with pytest.raises(ApodPendiente):
+        fetch_apod("", avisar_pendiente=True)
+    # Sin pedirlo (build completo) se mantiene el contrato: None, nunca lanza.
+    assert fetch_apod("") is None
+
+
+@pytest.mark.parametrize("hora, fecha, status", [
+    (APOD_HORA_LIMITE_UTC, None, 404),   # ya deberia estar publicado
+    (3, "2026-10-17", 404),              # un dia pasado no esta "pendiente"
+    (3, None, 401),                      # otro error de madrugada sigue siendo error
+])
+def test_otros_fallos_no_se_disfrazan_de_pendiente(monkeypatch, hora, fecha, status):
+    _fijar_reloj(monkeypatch, hora)
+    monkeypatch.setattr(requests, "get", lambda *a, **k: _FakeResponse({}, status=status))
+    assert fetch_apod("", date=fecha, avisar_pendiente=True) is None
+
+
+@pytest.mark.parametrize("hora, codigo", [(3, 0), (APOD_HORA_LIMITE_UTC, 1)])
+def test_cli_apod_de_hoy_sin_publicar(monkeypatch, tmp_path, hora, codigo):
+    """De madrugada la corrida termina bien y sin escribir; mas tarde, falla."""
+    from sibylla.cli import main
+    _fijar_reloj(monkeypatch, hora)
+    monkeypatch.setattr(web_mod, "SITE_DIR", tmp_path)
+    monkeypatch.setattr(web_mod, "load_env", lambda: None)
+    monkeypatch.setattr(web_mod, "get_nasa_api_key", lambda: "")
+    monkeypatch.setattr(requests, "get", lambda *a, **k: _FakeResponse({}, status=404))
+    assert main(["--apod-only", "--translate", "off"]) == codigo
+    assert list(tmp_path.iterdir()) == []
 
 
 @pytest.mark.parametrize("date", ["2026-02-30", "20261018", "1995-06-15", "2999-01-01", "", 7])

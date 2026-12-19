@@ -199,11 +199,25 @@ esa ventana y Stellar-View mostraba el texto en inglés de NASA hasta las 11.
 
 El workflow [`.github/workflows/regenerate-apod.yml`](.github/workflows/regenerate-apod.yml)
 corre `python -m sibylla.cli --apod-only` en un cron aparte y más temprano
-(07:17 y 10:17 UTC), publicando `apod-i18n.json` — no toca noticias,
+(cada 3 horas, de 07:17 a 22:17 UTC), publicando `apod-i18n.json` — no toca noticias,
 YouTube, X ni el historial de métricas. Reusa los mismos secrets de la tabla
 de arriba (`NASA_API_KEY`, `LLM_*`, `DEPLOY_*`); no requiere configurar nada
 adicional. Es idempotente: el build de las 11 lo vuelve a escribir sin
 problema.
+
+Los varios horarios existen porque GitHub puede atrasar un cron muchas horas.
+Cada corrida mira primero qué falta en el sitio
+([`apod_pendientes.sh`](.github/scripts/apod_pendientes.sh), por HTTPS) y se
+omite si no falta nada. Si el atraso cruza la medianoche UTC, NASA todavía no
+tiene el APOD del día nuevo (lo publica hacia las 05:00 UTC): hasta las 12:00 UTC
+eso se informa como «aún no publicado» y la corrida termina bien; más tarde, es
+un fallo. Cada corrida rescata además los días de la última semana que quedaron
+sin `apod-i18n/<fecha>.json`. Para buscar huecos más atrás (nunca antes del
+2026-12-07: ese archivo se deja como quedó publicado), disparo manual:
+
+```bash
+gh workflow run regenerate-apod.yml -f dias=30
+```
 
 Cada corrida además deja una copia por fecha en `apod-i18n/<fecha>.json`
 (dentro de `DEPLOY_PATH`), conservando los otros días: es el archivo histórico

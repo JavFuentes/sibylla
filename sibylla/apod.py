@@ -48,6 +48,16 @@ APOD_I18N_LANGS = ("es", "it")
 # mala...) es un error permanente: reintentar no lo arregla.
 _RETRY_STATUS = {408, 429, 500, 502, 503, 504}
 
+# NASA publica el APOD del dia hacia las 05:00 UTC (medido en diciembre: a las
+# 04:46 aun daba 404 y a las 05:43 ya estaba). Hasta esta hora, un 404 para HOY
+# significa "todavia no sale"; pasada ella ya es un fallo que hay que mirar
+# (NASA atrasada o la API cambio de ruta).
+APOD_HORA_LIMITE_UTC = 12
+
+
+class ApodPendiente(Exception):
+    """NASA todavia no publica el APOD de hoy: no es un error, hay que volver luego."""
+
 
 def parse_apod_date(value: str) -> Date:
     """Fecha ISO del archivo APOD, entre su inicio y hoy (UTC)."""
@@ -93,7 +103,8 @@ def _apod_image(apod: dict) -> str | None:
 
 
 def fetch_apod(api_key: str, *, date: str | None = None,
-               timeout: int = 20, attempts: int = 3) -> dict | None:
+               timeout: int = 20, attempts: int = 3,
+               avisar_pendiente: bool = False) -> dict | None:
     """Descarga y normaliza el APOD de la fecha indicada (hoy UTC por defecto).
 
     Reintenta con backoff corto (2s, 4s) ante fallos transitorios (ver
@@ -101,6 +112,10 @@ def fetch_apod(api_key: str, *, date: str | None = None,
     tiene pocas oportunidades de reintento a nivel de corrida completa (ver
     .github/workflows/regenerate-apod.yml). Un error permanente (p.ej. API key
     invalida) se abandona en el primer intento, sin reintentar en vano.
+
+    Con `avisar_pendiente`, un 404 para el dia de hoy antes de
+    APOD_HORA_LIMITE_UTC lanza `ApodPendiente` en vez de devolver None, para que
+    quien llama distinga "aun no sale" de "fallo".
     """
     try:
         day = parse_apod_date(date if date is not None else datetime.now(timezone.utc).date().isoformat())
@@ -125,6 +140,10 @@ def fetch_apod(api_key: str, *, date: str | None = None,
         except requests.RequestException as exc:
             last_err = safe_error(exc)
             status = getattr(exc.response, "status_code", None)
+            ahora = datetime.now(timezone.utc)
+            if (avisar_pendiente and status == 404 and day == ahora.date()
+                    and ahora.hour < APOD_HORA_LIMITE_UTC):
+                raise ApodPendiente(day.isoformat()) from None
             if status is not None and status not in _RETRY_STATUS:
                 log.warning("No se pudo obtener el APOD de %s (%s). Sidecar omitido.",
                             day.isoformat(), last_err)

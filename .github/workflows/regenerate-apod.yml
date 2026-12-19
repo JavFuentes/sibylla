@@ -8,35 +8,35 @@
 # NASA en tiempo real, pero la traduccion es/it solo se aplica si
 # `apod-i18n.json` ya trae la fecha de HOY (ver sibylla/apod.py).
 #
-# Este workflow corre temprano y escribe unicamente `web/apod-i18n.json` (1
-# llamada a NASA + 2 al LLM). No toca noticias, YouTube, X ni runs.json/dashboard
+# Este workflow corre temprano y escribe unicamente `web/apod-i18n.json` y sus
+# copias por fecha (1 llamada a NASA + 2 al LLM por dia publicado). No toca noticias, YouTube, X ni runs.json/dashboard
 # -- por eso no necesita el descargar/subir historial que hace regenerate.yml.
 # Es idempotente: el build de media mañana lo vuelve a escribir sin problema.
 #
-# Dedup por fecha: el job `chequeo-previo` descarga el `apod-i18n.json` remoto y
-# compara su campo `date` con la fecha de hoy (UTC). Si ya coinciden, el cron de
-# respaldo se omite — así el APOD queda publicado a las ~3 AM (cron temprano) y
-# no se reescribe/re-sube a las 6-7 AM con un generated_at nuevo. El respaldo
-# solo actúa si el primero no logró publicar el APOD de hoy (NASA lenta o cron
-# descartado por GitHub). Verifica por fecha y no por historial de corridas para
-# distinguir "publicó el de hoy" de "corrió pero NASA aún no había actualizado".
+# Los cron de GitHub llegan tarde, a veces muchas horas. Si el atraso cruza la
+# medianoche UTC, "hoy" ya es otro día y NASA aún no publica su APOD (lo hace
+# hacia las 05:00 UTC). Por eso cada corrida:
+#   1. Mira qué falta de verdad: el de hoy y los huecos de los últimos días (job
+#      `chequeo-previo`, .github/scripts/apod_pendientes.sh). Si no falta nada,
+#      se omite, así que tener varios horarios no re-publica lo ya publicado.
+#   2. Publica el de hoy. Si NASA aún no lo saca, no es un error: lo recoge la
+#      próxima corrida.
+#   3. Rescata los días anteriores que quedaron sin publicar.
 name: Publicar APOD temprano
 
 on:
   schedule:
-    # Dos disparos para cubrir el jitter de NASA y el cambio de horario de
-    # Chile (UTC-3/UTC-4): ~07:00 UTC (~03-04 AM Chile) y, de respaldo, ~10:00
-    # UTC (~06-07 AM Chile) por si NASA se atraso en el primero. Minuto :17 (no
-    # en punto) a proposito: GitHub retrasa o directamente descarta crons que
-    # caen en el minuto :00, la hora mas saturada de todo Actions.
-    #
-    # El respaldo NO siempre corre: `chequeo-previo` compara el `date` del
-    # apod-i18n.json ya publicado con la fecha de hoy y omite el respaldo si el
-    # cron temprano ya publico el APOD de hoy. Asi la marca temporal queda en
-    # ~3 AM y no salta a las 6-7 AM por el re-publicado.
-    - cron: "17 7 * * *"
-    - cron: "17 10 * * *"
-  workflow_dispatch: {}     # permite disparo manual desde la pestaña Actions
+    # Cada 3 horas desde que NASA suele haber publicado. Un día normal publica la
+    # primera que llega y las demás se omiten en segundos; están para cubrir los
+    # atrasos de GitHub, los de NASA y los ratos en que el host no acepta SSH.
+    # Minuto :17 (no en punto) a propósito: GitHub retrasa o descarta más los
+    # crons del minuto :00, la hora más saturada de todo Actions.
+    - cron: "17 7,10,13,16,19,22 * * *"
+  workflow_dispatch:        # disparo manual: publica siempre el de hoy
+    inputs:
+      dias:
+        description: "Cuántos días hacia atrás revisar en busca de huecos (1-99)"
+        default: "7"
 
 # No se cruza con regenerate.yml (grupos distintos): ambos pueden escribir
 # apod-i18n.json sin pisarse, el ultimo en subir gana y el contenido es el mismo.
@@ -48,67 +48,29 @@ permissions:
   contents: read
 
 jobs:
-  # Decide si esta corrida debe publicar. Un día normal el cron temprano
-  # (07:17 UTC ≈ 3 AM Chile en invierno) publica el APOD de hoy y el de respaldo
-  # (10:17 UTC) lo ve ya publicado y se omite — así no se reescribe ni re-sube
-  # el archivo a las 6-7 AM con un generated_at nuevo (que era lo que hacía
-  # aparecer el APOD "publicado" a esa hora). El respaldo solo actúa si el
-  # primero no logró publicar el APOD de hoy (NASA lenta o cron descartado por
-  # GitHub). Los disparos manuales (workflow_dispatch) publican siempre.
-  #
-  # A diferencia de regenerate.yml (que comprueba el historial de corridas), aquí
-  # verificamos por FECHA: descargamos el apod-i18n.json remoto y comparamos su
-  # campo `date` con la fecha de hoy. Así distinguimos "el primer cron publicó
-  # el APOD de HOY" (omitir) de "el primer cron corrió pero NASA aún no había
-  # actualizado y publicó el de AYER" (hace falta el respaldo). Falla a favor de
-  # publicar: si no se puede comprobar, se despliega.
+  # Decide qué publicar comparando por FECHA lo que ya sirve el sitio, no por
+  # historial de corridas: así distingue "publicó el de hoy" de "corrió, pero
+  # NASA aún no había actualizado". Si no puede comprobar el de hoy, publica.
   chequeo-previo:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       desplegar: ${{ steps.decidir.outputs.desplegar }}
+      hoy: ${{ steps.decidir.outputs.hoy }}
+      faltantes: ${{ steps.decidir.outputs.faltantes }}
     steps:
-      - name: ¿El APOD de hoy ya está publicado?
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: ¿Qué APOD faltan por publicar?
         id: decidir
         env:
-          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
-          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
-        run: |
-          set -uo pipefail
-          if [ "$GITHUB_EVENT_NAME" != "schedule" ]; then
-            echo "→ Disparo manual (workflow_dispatch): se publica siempre."
-            echo "desplegar=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          hoy=$(date -u +%F)
-          mkdir -p ~/.ssh
-          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/id_deploy
-          chmod 600 ~/.ssh/id_deploy
-          PORT="${DEPLOY_PORT:-22}"
-          SSH_OPTS="-o StrictHostKeyChecking=accept-new -o ConnectTimeout=15"
-          tmp=$(mktemp)
-          # Best-effort: si el host no responde o el archivo no existe, se
-          # publica (prefiere publicar de más a publicar de menos — el APOD es
-          # idempotente y la concurrencia garantiza que no se pisa con otra
-          # corrida).
-          if scp $SSH_OPTS -P "$PORT" -i ~/.ssh/id_deploy \
-              "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_PATH/apod-i18n.json" "$tmp" 2>/dev/null; then
-            publicado=$(jq -r '.date // empty' "$tmp" 2>/dev/null || echo "")
-            rm -f "$tmp"
-            if [ "$publicado" = "$hoy" ]; then
-              echo "→ El APOD de hoy ($hoy) ya está publicado (date=$publicado). Esta corrida es el respaldo y no hace falta."
-              echo "desplegar=false" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            echo "→ El APOD publicado es '$publicado' y hoy es '$hoy': hace falta publicar el de hoy."
-          else
-            echo "→ No se pudo descargar apod-i18n.json del host (¿primera vez o host inalcanzable?): se publica."
-            rm -f "$tmp"
-          fi
-          echo "desplegar=true" >> "$GITHUB_OUTPUT"
+          SITIO: ${{ vars.SIBYLLA_SITE_URL || 'https://sibylla.cl' }}
+          DIAS: ${{ inputs.dias || '7' }}
+          FORZAR_HOY: ${{ github.event_name != 'schedule' }}
+        run: bash .github/scripts/apod_pendientes.sh
 
   publish-apod:
     needs: chequeo-previo
@@ -159,7 +121,13 @@ jobs:
           printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/id_deploy
           chmod 600 ~/.ssh/id_deploy
 
-      - name: Generar apod-i18n.json
+      # `continue-on-error`: si falla, igual se suben los días rescatados abajo; el
+      # último paso marca la corrida como fallida. Que NASA aún no publique el de
+      # hoy NO es un fallo: el CLI termina bien y no escribe nada.
+      - name: Generar el APOD de hoy
+        id: hoy
+        if: needs.chequeo-previo.outputs.hoy == 'true'
+        continue-on-error: true
         env:
           LLM_PROVIDER: ${{ vars.LLM_PROVIDER }}
           LLM_MODEL: ${{ vars.LLM_MODEL }}
@@ -168,7 +136,24 @@ jobs:
           NASA_API_KEY: ${{ secrets.NASA_API_KEY }}
         run: python -m sibylla.cli --apod-only --translate auto
 
-      - name: Subir apod-i18n.json (scp)
+      # Sólo escribe apod-i18n/<fecha>.json; no toca el apod-i18n.json de hoy. Un
+      # día que no se pueda rescatar se avisa y queda para la próxima corrida.
+      - name: Rescatar días anteriores sin publicar
+        if: needs.chequeo-previo.outputs.faltantes != ''
+        env:
+          FALTANTES: ${{ needs.chequeo-previo.outputs.faltantes }}
+          LLM_PROVIDER: ${{ vars.LLM_PROVIDER }}
+          LLM_MODEL: ${{ vars.LLM_MODEL }}
+          LLM_BASE_URL: ${{ vars.LLM_BASE_URL }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          NASA_API_KEY: ${{ secrets.NASA_API_KEY }}
+        run: |
+          for dia in $FALTANTES; do
+            python -m sibylla.cli --apod-only --apod-date "$dia" --translate auto \
+              || echo "::warning::No se pudo rescatar el APOD de $dia."
+          done
+
+      - name: Subir los APOD generados (scp)
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
@@ -179,8 +164,8 @@ jobs:
           source .github/scripts/ssh_retry.sh
           PORT="${DEPLOY_PORT:-22}"
 
-          if [ ! -f web/apod-i18n.json ]; then
-            echo "ⓘ No se genero apod-i18n.json en esta corrida (NASA aun no publica); nada que subir."
+          if [ ! -f web/apod-i18n.json ] && [ ! -d web/apod-i18n ]; then
+            echo "ⓘ No se generó ningún APOD en esta corrida (NASA aún no publica); nada que subir."
             exit 0
           fi
 
@@ -197,18 +182,24 @@ jobs:
             exit 1
           }
 
-          echo "→ Subiendo apod-i18n.json (con reintentos)..."
-          reintentar "subida de apod-i18n.json" subir || {
-            echo "ERROR: No se pudo subir apod-i18n.json tras varios intentos."
-            exit 1
-          }
+          if [ -f web/apod-i18n.json ]; then
+            echo "→ Subiendo apod-i18n.json (con reintentos)..."
+            reintentar "subida de apod-i18n.json" subir || {
+              echo "ERROR: No se pudo subir apod-i18n.json tras varios intentos."
+              exit 1
+            }
+            echo "✅ apod-i18n.json publicado en $DEPLOY_PATH"
+          fi
 
-          echo "✅ apod-i18n.json publicado en $DEPLOY_PATH"
-
-          # Best-effort: el APOD de hoy ya quedo publicado arriba, asi que un
-          # fallo aca no aborta el workflow (no vale la pena reintentar el APOD
-          # de hoy solo porque el archivo historico no subio).
-          echo "→ Subiendo copia histórica (apod-i18n/<fecha>.json)..."
+          # Best-effort: si una copia por fecha no sube, la próxima corrida la ve
+          # como faltante y la rescata, así que no vale la pena abortar.
+          echo "→ Subiendo copias por fecha: $(ls web/apod-i18n | tr '\n' ' ')"
           reintentar "subida de apod-i18n/ (historico)" subir_archivo \
-            && echo "✓ Copia histórica persistida en $DEPLOY_PATH/apod-i18n/" \
-            || echo "⚠ No se pudo persistir la copia histórica; el APOD de hoy sigue disponible, pero no quedó en el archivo hasta la próxima corrida exitosa."
+            && echo "✓ Copias por fecha persistidas en $DEPLOY_PATH/apod-i18n/" \
+            || echo "::warning::No se pudieron subir las copias por fecha; las rescatará la próxima corrida."
+
+      - name: Avisar si falló el APOD de hoy
+        if: steps.hoy.outcome == 'failure'
+        run: |
+          echo "::error::No se pudo generar el APOD de hoy; ver el paso «Generar el APOD de hoy»."
+          exit 1

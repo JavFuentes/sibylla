@@ -14,7 +14,7 @@ import sys
 import time
 from datetime import datetime, timezone
 
-from .apod import parse_apod_date
+from .apod import ApodPendiente, parse_apod_date
 from .config import OUTPUT_DIR
 from .digest import render_digest
 from .fetchers import TOPIC_CONFIG, x_usage_reads
@@ -109,8 +109,14 @@ def main(argv: list[str] | None = None) -> int:
     # y .github/workflows/regenerate-apod.yml).
     if args.apod_only:
         from .web import write_apod_sidecar
-        options = {"date": args.apod_date} if args.apod_date is not None else {}
-        path = write_apod_sidecar(translate=args.translate != "off", **options)
+        options = ({"date": args.apod_date} if args.apod_date is not None
+                   else {"avisar_pendiente": True})
+        try:
+            path = write_apod_sidecar(translate=args.translate != "off", **options)
+        except ApodPendiente as exc:
+            # No es un fallo: la próxima corrida del cron lo recoge.
+            print(f"ⓘ NASA aún no publica el APOD de hoy ({exc}); nada que escribir todavía.")
+            return 0
         if path is None:
             log.warning("No se pudo obtener el APOD solicitado; sidecar omitido.")
             return 1

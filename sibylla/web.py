@@ -1130,6 +1130,7 @@ def write_apod_sidecar(
     tracker: list[dict] | None = None,
     payload: dict | None = None,
     date: str | None = None,
+    avisar_pendiente: bool = False,
 ) -> Path | None:
     """Genera y escribe `apod-i18n.json` + su copia historica, sin tocar el resto del sitio.
 
@@ -1144,6 +1145,8 @@ def write_apod_sidecar(
     volver a llamar a NASA ni al LLM. Sin `payload` (corrida independiente via
     `--apod-only`), lo obtiene y traduce desde cero. Con `date` explícita solo
     escribe el archivo histórico de ese día, sin reemplazar el sidecar actual.
+    Con `avisar_pendiente` (solo para el APOD de hoy), deja pasar `ApodPendiente`
+    si NASA todavía no lo publica (ver `fetch_apod`).
     """
     if date is not None and payload is not None:
         raise ValueError("No se puede combinar una fecha APOD con un payload ya construido.")
@@ -1154,8 +1157,12 @@ def write_apod_sidecar(
         # (las vars ya vienen inyectadas por el workflow), pero en corridas locales
         # sin esto NASA_API_KEY y el proveedor LLM quedan sin configurar.
         load_env()
-        apod_data = (fetch_apod(get_nasa_api_key(), date=date) if date is not None
-                     else fetch_apod(get_nasa_api_key()))
+        opciones: dict = {}
+        if date is not None:
+            opciones["date"] = date
+        elif avisar_pendiente:
+            opciones["avisar_pendiente"] = True
+        apod_data = fetch_apod(get_nasa_api_key(), **opciones)
         if apod_data is None:
             return None
         SITE_DIR.mkdir(parents=True, exist_ok=True)
