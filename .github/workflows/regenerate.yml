@@ -10,6 +10,9 @@
 # acumula el historial de forma duradera. (El cache de Actions se evicta a los
 # 7 días sin accesos y se reinicia si cambia la key — por eso NO lo usamos para
 # el historial.) El cache solo guarda las traducciones, que sí son regenerables.
+#
+# Si el hosting no le responde por SSH a la máquina que tocó, el mismo trabajo
+# pasa a otra (jobs build-and-deploy-2 y -3; ver .github/scripts/ssh_probe.sh).
 name: Regenerar sitio Sibylla
 
 on:
@@ -84,25 +87,50 @@ jobs:
     # Corrida típica: 5-7 min (máx. observado ~12). El tope corta un job
     # colgado (SSH/LLM) a tiempo para que el cron de respaldo aún sirva.
     timeout-minutes: 30
-    env:
+    outputs: &salidas
+      conecto: ${{ steps.ssh.outputs.conecto }}
+    env: &entorno
       # Ruta donde se guarda el historial de métricas en el host. Relativa al
       # home del usuario SSH (= fuera de la raíz pública, no se sirve por web).
       # Overridable con la variable de repo DEPLOY_DATA_PATH. Usa una ruta
       # relativa o absoluta, NO con '~' (no se expande entre comillas).
       REMOTE_DATA: ${{ vars.DEPLOY_DATA_PATH || '.sibylla' }}
-    steps:
+    steps: &pasos
       - name: Checkout
         uses: actions/checkout@v4
         with:
           persist-credentials: false
 
+      - name: Preparar clave SSH
+        env:
+          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+
+      # Si no responde, esta máquina no hace nada más y sigue el job «-2». Por eso
+      # TODO paso de aquí en adelante lleva `conecto == 'true'` en su `if`
+      # (lo comprueba tests/test_workflows.py).
+      - name: ¿Responde el hosting a esta máquina?
+        id: ssh
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+          ULTIMO_INTENTO: ${{ github.job == 'build-and-deploy-3' }}
+        run: bash .github/scripts/ssh_probe.sh
+
       - name: Configurar Python
+        if: steps.ssh.outputs.conecto == 'true'
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
 
       - name: Instalar dependencias
+        if: steps.ssh.outputs.conecto == 'true'
         run: pip install -r requirements.txt
 
       # Cache regenerable (ahorra costo/robustez, no es historial):
@@ -121,6 +149,7 @@ jobs:
       # (el más reciente de la mañana) dejaría a este build sin los demás.
       # El historial (runs.json) NO se cachea aquí; vive en el host.
       - name: Restaurar cache regenerable (traducciones + resúmenes + YouTube)
+        if: steps.ssh.outputs.conecto == 'true'
         uses: actions/cache@v4
         with:
           path: |
@@ -132,18 +161,10 @@ jobs:
           restore-keys: |
             data-cache-
 
-      - name: Preparar clave SSH
-        env:
-          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
-        run: |
-          set -euo pipefail
-          mkdir -p ~/.ssh
-          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/id_deploy
-          chmod 600 ~/.ssh/id_deploy
-
       # Descarga el historial acumulado del host ANTES de generar, para que la
       # corrida nueva se añada encima en vez de empezar de cero.
       - name: Descargar historial de métricas del host
+        if: steps.ssh.outputs.conecto == 'true'
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
@@ -235,6 +256,7 @@ jobs:
           fi
 
       - name: Generar sitio (con traducción de tarjetas)
+        if: steps.ssh.outputs.conecto == 'true'
         env:
           LLM_PROVIDER: ${{ vars.LLM_PROVIDER }}
           LLM_MODEL: ${{ vars.LLM_MODEL }}
@@ -259,6 +281,7 @@ jobs:
       # resto del sitio es válido y el principio del repo es "fallo aislado, sin
       # romper la corrida"). El caché de feeds la repuebla en la siguiente corrida.
       - name: Verificar sección Divulgación (aviso)
+        if: steps.ssh.outputs.conecto == 'true'
         run: |
           set -uo pipefail
           if ! grep -q 'id="divulgacion"' web/index.html; then
@@ -266,6 +289,7 @@ jobs:
           fi
 
       - name: Subir web/ y persistir historial en el host (scp)
+        if: steps.ssh.outputs.conecto == 'true'
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
@@ -400,6 +424,7 @@ jobs:
           echo "✅ Deploy completado a $DEPLOY_PATH"
 
       - name: Preflight SMTP (aviso)
+        if: steps.ssh.outputs.conecto == 'true'
         continue-on-error: true
         env:
           SMTP_HOST: ${{ secrets.SMTP_HOST }}
@@ -420,6 +445,7 @@ jobs:
           PY
 
       - name: Enviar boletín diario
+        if: steps.ssh.outputs.conecto == 'true'
         continue-on-error: true
         timeout-minutes: 10
         env:
@@ -438,7 +464,7 @@ jobs:
         run: python -m sibylla.cli --newsletter-send
 
       - name: Persistir estado del boletín
-        if: always()
+        if: always() && steps.ssh.outputs.conecto == 'true'
         continue-on-error: true
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
@@ -452,3 +478,23 @@ jobs:
           ssh $SSH_OPTS -p "$PORT" -i ~/.ssh/id_deploy "$DEPLOY_USER@$DEPLOY_HOST" "mkdir -p '$REMOTE_DATA'"
           scp $SSH_OPTS -P "$PORT" -i ~/.ssh/id_deploy data/newsletter_state.json "$DEPLOY_USER@$DEPLOY_HOST:$REMOTE_DATA/newsletter_state.json" \
             || echo "::warning::No se pudo persistir newsletter_state.json; una corrida del mismo día podría duplicar envíos."
+
+  # Los mismos pasos en otra máquina, sólo si a la anterior el hosting no le
+  # respondió. Si falla cualquier otra cosa, no se repite nada.
+  build-and-deploy-2:
+    needs: [chequeo-previo, build-and-deploy]
+    if: needs.build-and-deploy.outputs.conecto == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs: *salidas
+    env: *entorno
+    steps: *pasos
+
+  build-and-deploy-3:
+    needs: [chequeo-previo, build-and-deploy-2]
+    if: needs.build-and-deploy-2.outputs.conecto == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs: *salidas
+    env: *entorno
+    steps: *pasos

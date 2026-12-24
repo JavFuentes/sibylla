@@ -22,6 +22,9 @@
 #   2. Publica el de hoy. Si NASA aún no lo saca, no es un error: lo recoge la
 #      próxima corrida.
 #   3. Rescata los días anteriores que quedaron sin publicar.
+#
+# Si el hosting no le responde por SSH a la máquina que tocó, el mismo trabajo
+# pasa a otra (jobs publish-apod-2 y -3; ver .github/scripts/ssh_probe.sh).
 name: Publicar APOD temprano
 
 on:
@@ -77,19 +80,44 @@ jobs:
     if: needs.chequeo-previo.outputs.desplegar == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15   # corrida típica: 1-3 min; corta un job colgado
-    steps:
+    outputs: &salidas
+      conecto: ${{ steps.ssh.outputs.conecto }}
+    steps: &pasos
       - name: Checkout
         uses: actions/checkout@v4
         with:
           persist-credentials: false
 
+      - name: Preparar clave SSH
+        env:
+          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+
+      # Si no responde, esta máquina no hace nada más y sigue el job «-2». Por eso
+      # TODO paso de aquí en adelante lleva `conecto == 'true'` en su `if`
+      # (lo comprueba tests/test_workflows.py).
+      - name: ¿Responde el hosting a esta máquina?
+        id: ssh
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+          ULTIMO_INTENTO: ${{ github.job == 'publish-apod-3' }}
+        run: bash .github/scripts/ssh_probe.sh
+
       - name: Configurar Python
+        if: steps.ssh.outputs.conecto == 'true'
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
 
       - name: Instalar dependencias
+        if: steps.ssh.outputs.conecto == 'true'
         run: pip install -r requirements.txt
 
       # Misma key que regenerate.yml: comparten el cache de traducciones, asi
@@ -101,6 +129,7 @@ jobs:
       # de resumenes, dejandolos frios cada mañana. Restaurar + re-guardar los
       # cuatro archivos los preserva sin tocarlos.
       - name: Restaurar cache regenerable (compartido con regenerate.yml)
+        if: steps.ssh.outputs.conecto == 'true'
         uses: actions/cache@v4
         with:
           path: |
@@ -112,21 +141,12 @@ jobs:
           restore-keys: |
             data-cache-
 
-      - name: Preparar clave SSH
-        env:
-          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
-        run: |
-          set -euo pipefail
-          mkdir -p ~/.ssh
-          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/id_deploy
-          chmod 600 ~/.ssh/id_deploy
-
       # `continue-on-error`: si falla, igual se suben los días rescatados abajo; el
       # último paso marca la corrida como fallida. Que NASA aún no publique el de
       # hoy NO es un fallo: el CLI termina bien y no escribe nada.
       - name: Generar el APOD de hoy
         id: hoy
-        if: needs.chequeo-previo.outputs.hoy == 'true'
+        if: needs.chequeo-previo.outputs.hoy == 'true' && steps.ssh.outputs.conecto == 'true'
         continue-on-error: true
         env:
           LLM_PROVIDER: ${{ vars.LLM_PROVIDER }}
@@ -139,7 +159,7 @@ jobs:
       # Sólo escribe apod-i18n/<fecha>.json; no toca el apod-i18n.json de hoy. Un
       # día que no se pueda rescatar se avisa y queda para la próxima corrida.
       - name: Rescatar días anteriores sin publicar
-        if: needs.chequeo-previo.outputs.faltantes != ''
+        if: needs.chequeo-previo.outputs.faltantes != '' && steps.ssh.outputs.conecto == 'true'
         env:
           FALTANTES: ${{ needs.chequeo-previo.outputs.faltantes }}
           LLM_PROVIDER: ${{ vars.LLM_PROVIDER }}
@@ -154,6 +174,7 @@ jobs:
           done
 
       - name: Subir los APOD generados (scp)
+        if: steps.ssh.outputs.conecto == 'true'
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
@@ -199,7 +220,25 @@ jobs:
             || echo "::warning::No se pudieron subir las copias por fecha; las rescatará la próxima corrida."
 
       - name: Avisar si falló el APOD de hoy
-        if: steps.hoy.outcome == 'failure'
+        if: steps.hoy.outcome == 'failure' && steps.ssh.outputs.conecto == 'true'
         run: |
           echo "::error::No se pudo generar el APOD de hoy; ver el paso «Generar el APOD de hoy»."
           exit 1
+
+  # Los mismos pasos en otra máquina, sólo si a la anterior el hosting no le
+  # respondió. Si falla cualquier otra cosa, no se repite nada.
+  publish-apod-2:
+    needs: [chequeo-previo, publish-apod]
+    if: needs.publish-apod.outputs.conecto == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs: *salidas
+    steps: *pasos
+
+  publish-apod-3:
+    needs: [chequeo-previo, publish-apod-2]
+    if: needs.publish-apod-2.outputs.conecto == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs: *salidas
+    steps: *pasos

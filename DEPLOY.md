@@ -190,6 +190,12 @@ Configura en *Settings → Secrets and variables → Actions* del repo:
 
 Disparo manual: pestaña *Actions → Regenerar sitio Sibylla → Run workflow*.
 
+**Si el hosting no responde por SSH.** A veces no le contesta a la máquina de GitHub que
+tocó, y reintentar desde ella no sirve. Por eso los dos workflows de deploy lo
+comprueban antes de generar nada ([`ssh_probe.sh`](.github/scripts/ssh_probe.sh)) y, si
+no hay respuesta, pasan el trabajo a otra máquina (jobs `-2` y `-3`). La corrida sólo
+falla si no responde a ninguna de las tres.
+
 #### APOD temprano (para Stellar-View)
 
 NASA publica el APOD del día ~2-3 AM hora de Chile, varias horas antes de que
