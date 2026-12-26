@@ -501,6 +501,15 @@ def _es_espanol(it: NewsItem, tr: dict | None) -> bool:
     return _idiomas_por_fuente().get(it.source_id, "") in _LANGS_ES
 
 
+def _sin_medio_al_final(title: str, publisher: str) -> str:
+    """Quita el " - Medio" con que Google News cierra cada titular: el medio ya
+    sale en la línea de la fuente. Sólo cambia lo que se muestra; `it.title` queda
+    intacto, porque de él sale la identidad de la tarjeta."""
+    if not publisher:
+        return title
+    return re.sub(rf"\s+[-–—|]\s+{re.escape(publisher)}\s*$", "", title) or title
+
+
 def _tarjeta(it: NewsItem, months: list[str], no_date: str,
              translations: dict | None = None,
              resumenes: dict | None = None,
@@ -514,7 +523,8 @@ def _tarjeta(it: NewsItem, months: list[str], no_date: str,
     """
     roman, clase, color = _SEAL.get(it.tier, _SEAL[3])
     tr = (translations or {}).get(it.dedup_key)
-    title = tr["title"] if tr else it.title
+    title = _sin_medio_al_final(tr["title"] if tr else it.title,
+                                it.extra.get("publisher", ""))
     resumen = (resumenes or {}).get(it.dedup_key)
     snippet = (tr.get("snippet", "") if tr else "") or _snippet(it.summary)
     if not snippet and resumen:

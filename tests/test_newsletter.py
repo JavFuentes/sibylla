@@ -24,7 +24,7 @@ def _card(n, **extra):
 
 def _edicion():
     return {
-        "schema": nl.EDICION_SCHEMA, "fecha": "2026-07-25", "generado": "25 jul · 11:08",
+        "schema": nl.EDICION_SCHEMA, "fecha": "2026-07-25", "generado": "25 jul, 11:08",
         "site_url": "https://sibylla.cl",
         "secciones": [
             {"id": tema, "label": tema, "cards": [_card(f"{tema}-{i}") for i in range(3)]}
@@ -61,7 +61,7 @@ def test_render_texto_no_escapa_y_html_es_compatible():
 
 def test_mensaje_tiene_un_to_y_sin_one_click():
     msg = nl.construir_mensaje(
-        "a@example.com", "Sibylla · 25 jul", "<b>hola</b>", "hola",
+        "a@example.com", "Sibylla: 25 jul", "<b>hola</b>", "hola",
         remitente="Sibylla <noticias@sibylla.cl>",
         baja_url="https://sibylla.cl/?boletin=baja",
         baja_mailto="mailto:baja@sibylla.cl?subject=baja",

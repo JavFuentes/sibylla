@@ -4,7 +4,7 @@
   Muestra: historial de regeneraciones, consumo de tokens, costo estimado.
   El chrome (barra, fuentes, paleta, footer) vive en admin_base.html.j2.
 #}
-{% block titulo %}Sibylla · Dashboard{% endblock %}
+{% block titulo %}Sibylla: Dashboard{% endblock %}
 
 {% block styles %}
   /* Cards de resumen */
@@ -357,7 +357,7 @@
     <div class="historial-header">
       <div>
         <h2>Historial</h2>
-        <span class="historial-info">{{ summary.runs_n }} ejecuciones{% if primer_dia %} · del {{ primer_dia }} al {{ ultimo_dia }} (Santiago){% endif %}</span>
+        <span class="historial-info">{{ summary.runs_n }} ejecuciones{% if primer_dia %}, del {{ primer_dia }} al {{ ultimo_dia }} (Santiago){% endif %}</span>
       </div>
       <button class="toggle-all-btn" id="toggle-all-btn" onclick="toggleAllDays()">Expandir todo</button>
     </div>
@@ -429,7 +429,7 @@
             <div class="detail-inner">
               {% if r.has_x %}
               <div class="detail-section">
-                <h4>X / Twitter</h4>
+                <h4>X (Twitter)</h4>
                 <div class="x-detail">
                   <span><span class="x-label">Posts leídos:</span> <span class="x-val">{{ r.x_reads }}</span></span>
                   <span><span class="x-label">Costo:</span> <span class="x-val">${{ "%.5f"|format(r.cost_x) }}</span></span>
@@ -477,7 +477,7 @@
               {% if r.cost_per_item > 0 or r.tokens_per_item > 0 %}
               <div class="eficiencia">
                 {% if r.cost_per_item > 0 %}costo/ítem ${{ "%.5f"|format(r.cost_per_item) }}{% endif %}
-                {% if r.cost_per_item > 0 and r.tokens_per_item > 0 %} · {% endif %}
+                {% if r.cost_per_item > 0 and r.tokens_per_item > 0 %}, {% endif %}
                 {% if r.tokens_per_item > 0 %}tokens/ítem {{ "%.1f"|format(r.tokens_per_item) }}{% endif %}
               </div>
               {% endif %}

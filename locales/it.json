@@ -6,16 +6,16 @@
     "no_llm": "Nessun LLM configurato in .env. Uso il riepilogo deterministico.",
     "llm_unavailable": "LLM non disponibile ({error}). Uso il riepilogo deterministico.",
     "summarizing": "Riassumendo con {provider} ({model})…",
-    "result_line": "✅ {count} elementi · {mode} -> {path}",
+    "result_line": "✅ {count} elementi, {mode} -> {path}",
     "mode_ai": "IA",
     "mode_deterministic": "lista deterministica",
     "web_generated": "🌐 Sito statico -> {path}"
   },
 
   "digest": {
-    "title": "# Sibylla — Riepilogo ({topics})",
-    "generated": "_Generato {date} · {count} elementi dopo deduplica_",
-    "tier_footer": "Tier: **T1** primaria/revisione paritaria · **T2** giornalismo · **T3** aggregatore/discussione. Ogni elemento rimanda alla fonte originale.",
+    "title": "# Sibylla: Riepilogo ({topics})",
+    "generated": "_Generato {date}, {count} elementi dopo deduplica_",
+    "tier_footer": "Tier: **T1** primaria/revisione paritaria, **T2** giornalismo, **T3** aggregatore/discussione. Ogni elemento rimanda alla fonte originale.",
     "no_date": "n/d",
     "also_in": "anche su"
   },
@@ -24,7 +24,7 @@
     "lang_name": "italiano",
     "system_prompt": "Sei Sibylla, un'assistente che redige riepiloghi di notizie di scienza e tecnologia. Scrivi SEMPRE in {lang}. Regole rigorose:\n- Usa SOLO gli elementi che ti passo; non inventare fatti, cifre né collegamenti.\n- Ogni storia rimanda alla fonte con link Markdown reali presi dal campo 'url'.\n- Raggruppa in un'unica storia gli elementi che trattano la stessa notizia.\n- Segna l'affidabilità in base al tier: T1 = primaria/revisione paritaria (alta), T2 = giornalismo (media), T3 = aggregatore/discussione (segnale, non confermato).\n- Se una storia appare solo in T3, dillo ('in discussione / non confermato').\n- Dai priorità a ciò che è importante e recente. Sii conciso e facile da scorrere.\nRestituisci SOLO Markdown, senza preamboli.",
     "user_prompt": "Argomento/i: {topics}\nData: {date}\n\nRedigi il riepilogo. Per ogni argomento includi 3-6 storie chiave. Per ogni storia: titolo breve in grassetto, 2-3 frasi di sintesi in {lang}, i link alle fonti e un'etichetta di affidabilità.\n\nElementi disponibili (JSON):\n{items_json}",
-    "header": "# Sibylla — Riepilogo ({topics})\n_Generato {date} · redatto da {provider}:{model} · {count} elementi analizzati_\n\n"
+    "header": "# Sibylla: Riepilogo ({topics})\n_Generato {date}, redatto da {provider}:{model}, {count} elementi analizzati_\n\n"
   },
 
   "translate": {
@@ -43,7 +43,7 @@
   },
 
   "newsletter": {
-    "subject": "Sibylla · {title}", "subject_test": "[TEST] {subject}",
+    "subject": "Sibylla: {title}", "subject_test": "[TEST] {subject}",
     "destacada": "Il segnale del giorno", "seleccion_editorial": "Selezione editoriale del giorno",
     "en_breve": "In breve", "leer_original": "Leggi la pubblicazione originale",
     "footer_baja": "Annulla iscrizione", "footer_gestion": "Cambia argomenti",
@@ -51,7 +51,7 @@
   },
 
   "web": {
-    "page_title": "Sibylla — Ciò che sta accadendo. Ciò che accadrà.",
+    "page_title": "Sibylla: Ciò che sta accadendo. Ciò che accadrà.",
     "meta_description": "Sibylla raccoglie le fonti più affidabili di scienza e tecnologia, separa il segnale dal rumore e ti mostra ciò che accade oggi in IA, medicina, spazio, fisica e altro. Sempre con link alla fonte originale.",
     "nav_present": "Cosa succede",
     "nav_github": "GitHub",
@@ -68,11 +68,11 @@
     "about_graph_note": "Questo grafo mostra il codice reale che decide cosa arriva in prima pagina.",
     "about_github": "Vedi le regole su GitHub",
     "about_close": "Chiudi Informazioni",
-    "hero_eyebrow": "Legge · filtra · classifica · anticipa",
+    "hero_eyebrow": "Legge, filtra, classifica e anticipa",
     "hero_heading": "DECIFRANDO IL DOMANI",
-    "hero_subtitle": "Sibylla raccoglie le fonti più affidabili di scienza e tecnologia, separa il segnale dal rumore e ti mostra ciò che accade oggi — e ciò che si sta preparando. Sempre con link alla fonte originale.",
+    "hero_subtitle": "Sibylla raccoglie le fonti più affidabili di scienza e tecnologia, separa il segnale dal rumore e ti mostra ciò che accade oggi e ciò che si sta preparando. Sempre con link alla fonte originale.",
     "hero_cta": "Vedi cosa succede",
-    "hero_timestamp": "Ultima lettura · {date} · {count} segnali in {sources} fonti",
+    "hero_timestamp": "Ultima lettura: {date} ({count} segnali in {sources} fonti)",
     "hero_stale": "Aggiornamento in ritardo",
     "cards_selector": "Schede per tema",
     "cards_less": "Meno schede",
@@ -91,11 +91,11 @@
     "section_heading": "Ciò che sta accadendo",
     "section_subtitle": "Il polso di oggi in scienza e tecnologia",
     "observes": "Sibylla osserva",
-    "portal_subtitle": "la tua reporter · legge il presente, anticipa il futuro",
-    "tier1_label": "primaria / revisione paritaria",
+    "portal_subtitle": "la tua reporter: legge il presente, anticipa il futuro",
+    "tier1_label": "primaria o revisione paritaria",
     "tier2_label": "giornalismo",
-    "tier3_label": "aggregatore / discussione",
-    "footer_motto": "Non ripubblica: individua la notizia e rimanda alla fonte originale. · sibylla.cl",
+    "tier3_label": "aggregatore o discussione",
+    "footer_motto": "Non ripubblica: individua la notizia e rimanda alla fonte originale.",
     "voice": "Ho letto {count} segnali in {sources} fonti e li ho ordinati per affidabilità; questi sono quelli che meritano la tua attenzione.",
     "no_date": "n/d",
     "also_in": "Anche su",

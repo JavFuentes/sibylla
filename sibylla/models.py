@@ -23,6 +23,21 @@ def clean_text(s: str) -> str:
     return _WS_RE.sub(" ", s).strip()
 
 
+def nombre_con_plataforma(quien: str, plataforma: str) -> str:
+    """Nombre visible de quien publica cuando se llega por una plataforma.
+
+    Escribe la relación en palabras, sin un signo separador: "@cuenta en Bluesky"
+    para las redes y "ScienceAlert (Google News)" para medios y revistas. De la
+    plataforma se omite la aclaración técnica entre paréntesis del registro. Sin
+    `quien`, queda el nombre completo de la plataforma.
+    """
+    quien = (quien or "").strip()
+    if not quien or quien == "@":
+        return plataforma
+    corta = plataforma.split(" (", 1)[0]
+    return f"{quien} en {corta}" if quien.startswith("@") else f"{quien} ({corta})"
+
+
 def normalize_title(s: str) -> str:
     """Título en minúsculas, sin puntuación: para deduplicar por similitud."""
     s = clean_text(s).lower()

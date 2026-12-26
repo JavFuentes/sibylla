@@ -32,7 +32,7 @@ def _item(title="Título", url="https://x.com/a", source_name="Fuente", tier=2,
 def test_meta_line_completo():
     it = _item(source_name="arXiv", tier=1)
     result = _meta_line(it, NO_DATE_ES)
-    assert result == "arXiv · 2026-06-15 · T1"
+    assert result == "arXiv, 2026-06-15, T1"
 
 
 def test_meta_line_con_puntos_hn():
@@ -57,8 +57,8 @@ def test_meta_line_tier_desconocido():
 def test_meta_line_source_name_vacio():
     it = _item(source_name="")
     result = _meta_line(it, NO_DATE_ES)
-    # source_name vacío se filtra, no aparece " · " al inicio
-    assert not result.startswith(" · ")
+    # source_name vacío se filtra, no aparece ", " al inicio
+    assert not result.startswith(", ")
 
 
 # ---------------------------------------------------------------------------
@@ -67,7 +67,7 @@ def test_meta_line_source_name_vacio():
 def test_render_digest_titulo_con_topics():
     items = [_item(topics=["ai"]), _item(topics=["space"])]
     out = render_digest(items, topics=["ai", "space"], meta={}, lang="es")
-    assert out.startswith("# Sibylla — Resumen (ai, space)")
+    assert out.startswith("# Sibylla: Resumen (ai, space)")
 
 
 def test_render_digest_linea_generacion():
@@ -133,6 +133,6 @@ def test_render_digest_item_sin_fecha_muestra_no_date():
 def test_render_digest_sin_items():
     """Lista vacía: solo título, generado y footer."""
     out = render_digest([], topics=["ai"], meta={}, lang="es")
-    assert out.startswith("# Sibylla — Resumen (ai)")
+    assert out.startswith("# Sibylla: Resumen (ai)")
     assert "_Generado" in out
     assert "---" in out

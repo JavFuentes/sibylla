@@ -998,7 +998,7 @@ function mapearError(code, TXT) {
     fecha.textContent = fechaRel(data.ts);
     if (!eliminado) {
       const autor = document.createElement('strong');
-      autor.textContent = data.autor || '—';
+      autor.textContent = data.autor || 'Sin nombre';
       // Las reglas sólo aceptan `oficial` desde la cuenta con el claim.
       if (data.oficial === true) {
         const insignia = document.createElement('span');

@@ -95,7 +95,7 @@ sources:
     notes: "Complementa/duplica PubMed con texto completo OA y sin key."
 
   - id: biorxiv_medrxiv
-    name: "bioRxiv / medRxiv API"
+    name: "bioRxiv y medRxiv API"
     publisher: "Cold Spring Harbor Laboratory"
     tier: 1
     type: api
@@ -153,7 +153,7 @@ sources:
     notes: "Agencia espacial de EE. UU. (sección Astronomía). Fuente primaria; contenido reutilizable (dominio público). Feed re-verificado en vivo 2026-06-28."
 
   - id: esa
-    name: "ESA — European Space Agency"
+    name: "ESA (European Space Agency)"
     publisher: "ESA"
     tier: 1
     type: rss
@@ -171,7 +171,7 @@ sources:
       Feed alterno fresco: `/rssfeed/Our_Activities/Human_Spaceflight`.
 
   - id: jaxa
-    name: "JAXA — Japan Aerospace Exploration Agency"
+    name: "JAXA (Japan Aerospace Exploration Agency)"
     publisher: "JAXA"
     tier: 1
     type: rss
@@ -189,7 +189,7 @@ sources:
       `/rss/press.rdf`.
 
   - id: cnes
-    name: "CNES — Centre National d'Études Spatiales"
+    name: "CNES (Centre National d'Études Spatiales)"
     publisher: "CNES"
     tier: 1
     type: rss
@@ -206,7 +206,7 @@ sources:
       (enero 2026). El pipeline traduce al español en build-time.
 
   - id: asi
-    name: "ASI — Agenzia Spaziale Italiana"
+    name: "ASI (Agenzia Spaziale Italiana)"
     publisher: "ASI"
     tier: 1
     type: rss
@@ -223,7 +223,7 @@ sources:
       va un poco atrasada. El pipeline traduce al español en build-time.
 
   - id: uksa
-    name: "UKSA — UK Space Agency"
+    name: "UKSA (UK Space Agency)"
     publisher: "UK Space Agency (GOV.UK)"
     tier: 1
     type: atom
@@ -270,7 +270,7 @@ sources:
       va un poco más atrasado. WordPress.
 
   - id: cata
-    name: "CATA — Centro de Astrofísica y Tecnologías Afines"
+    name: "CATA (Centro de Astrofísica y Tecnologías Afines)"
     publisher: "CATA (U. de Chile + UC + UDEC + UDP + UNAB)"
     tier: 2
     type: rss
@@ -286,7 +286,7 @@ sources:
       WordPress.
 
   - id: sochias
-    name: "SOCHIAS — Sociedad Chilena de Astronomía"
+    name: "SOCHIAS (Sociedad Chilena de Astronomía)"
     publisher: "Sociedad Chilena de Astronomía"
     tier: 2
     type: rss
@@ -316,7 +316,7 @@ sources:
     notes: "Agregador de notas de prensa de universidades/instituciones. Excelente para detectar 'avances' temprano; OJO: es PR -> corroborar con el paper (DOI) antes de afirmar."
 
   - id: nih_news
-    name: "NIH — National Institutes of Health (news)"
+    name: "NIH (National Institutes of Health)"
     publisher: "NIH"
     tier: 1
     type: rss
@@ -329,7 +329,7 @@ sources:
     status: known
 
   - id: who_news
-    name: "WHO — World Health Organization (news)"
+    name: "WHO (World Health Organization)"
     publisher: "WHO"
     tier: 1
     type: rss
@@ -377,7 +377,7 @@ sources:
 # =============================================================================
 
   - id: nature_news
-    name: "Nature — últimas investigaciones y noticias"
+    name: "Nature"
     publisher: "Springer Nature"
     tier: 2
     type: rss
@@ -391,7 +391,7 @@ sources:
     notes: "El .rss funciona aunque la página /news exige login. Usar título + abstract + enlace."
 
   - id: science_aaas_news
-    name: "Science — News (AAAS)"
+    name: "Science (AAAS)"
     publisher: "AAAS"
     tier: 2
     type: rss
@@ -405,7 +405,7 @@ sources:
     notes: "La web devolvió 403 a mi fetcher. Probable acceso vía RSS para un ingestor propio; full text con paywall."
 
   - id: bbc_science
-    name: "BBC — Science & Environment"
+    name: "BBC Science & Environment"
     publisher: "BBC"
     tier: 2
     type: rss
@@ -418,7 +418,7 @@ sources:
     status: verified_2026-06-20
 
   - id: guardian_science
-    name: "The Guardian — Science"
+    name: "The Guardian (Science)"
     publisher: "Guardian Media Group"
     tier: 2
     type: rss
@@ -669,7 +669,7 @@ sources:
     notes: "Agencia pública española de noticias de ciencia. Licencia CC -> ideal para citar/republicar."
 
   - id: elpais_ciencia
-    name: "El País — Ciencia / Materia"
+    name: "El País (Ciencia y Materia)"
     publisher: "PRISA"
     tier: 2
     type: rss
@@ -697,7 +697,7 @@ sources:
     notes: "BBC en español; confirmar URL exacta del feed de ciencia/tecnología."
 
   - id: xataka_ia
-    name: "Xataka — Inteligencia Artificial"
+    name: "Xataka (Inteligencia Artificial)"
     publisher: "Webedia"
     tier: 2
     type: rss
@@ -715,7 +715,7 @@ sources:
       `/tag/{etiqueta}/rss2.xml`, verificado con contenido real del día.
 
   - id: xataka_cuantica
-    name: "Xataka — Computación Cuántica"
+    name: "Xataka (Computación Cuántica)"
     publisher: "Webedia"
     tier: 2
     type: rss
@@ -1034,7 +1034,7 @@ sources:
 # status verified_* entran en DEFAULT_FREE_SOURCES.
 # =============================================================================
   - id: yt_jodisea
-    name: "Jodisea | El mundo de las Odiseas"
+    name: "Jodisea"
     publisher: "YouTube"
     tier: 3
     type: rss

@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="../apple-touch-icon.png">
 <link rel="manifest" href="../site.webmanifest">
 <meta name="theme-color" content="#080B14">
-<title>{{ title }} · Sibylla</title>
+<title>{{ title }} (Sibylla)</title>
 {% if description %}<meta name="description" content="{{ description }}">{% endif %}
 <meta name="robots" content="index, follow">
 <link rel="canonical" href="{{ canonical }}">
@@ -64,7 +64,6 @@
   .sello{ display:inline-flex; align-items:center; justify-content:center;
     width:22px; height:22px; border-radius:50%; font-size:.62rem; font-weight:600;
     border:1px solid currentColor; }
-  .sep{ opacity:.5; margin:0 2px; }
   h1.titulo{ font-family:'Cormorant Garamond',serif; font-weight:600;
     font-size:clamp(1.8rem,4vw,2.6rem); line-height:1.2; margin:0 0 14px; color:var(--marfil); }
   .resumen{ font-family:'Cormorant Garamond',serif; font-style:italic; font-size:1.2rem;
@@ -93,16 +92,14 @@
   <article class="pub">
     <div class="pub-fuente">
       <span class="sello" style="color:{{ seal_color }};">{{ seal_roman }}</span>
-      <span>{{ source_name }}</span>
-      <span class="sep">·</span>
-      <span>{{ date_str }}</span>
+      <span>{{ source_name }}, {{ date_str }}</span>
     </div>
     <h1 class="titulo">{{ title }}</h1>
     {% if resumen %}<p class="resumen">{{ resumen }}</p>{% endif %}
     {% if image %}<img class="pub-img" src="{{ image }}" alt="">{% endif %}
     {% if body %}<div class="cuerpo">{{ body }}</div>{% endif %}
     <div class="pie-pub">
-      <span class="marca"><b>Sibylla</b> · {{ site_motto }}</span>
+      <span class="marca"><b>Sibylla</b>. {{ site_motto }}</span>
       <a class="volver" href="../index.html">← {{ volver }}</a>
     </div>
   </article>

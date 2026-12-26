@@ -11,7 +11,7 @@
   Variables que inyecta web.py:
     lang        -> código de idioma (siempre "es": sitio monolingüe)
     generado    -> "21 jun 2026, 06:54 UTC"
-    hero_timestamp -> "Última lectura · 21 jun 2026…" (ya formateado)
+    hero_timestamp -> "Última lectura: 21 jun 2026…" (ya formateado)
     total       -> nº de señales analizadas (int)
     n_fuentes   -> nº de fuentes distintas (int)
     observa     -> texto del apunte "Sibylla observa"
@@ -54,9 +54,9 @@
     {% if c.network %}<span class="pill">{{ t['net_' + c.network] if not c.is_house else t.social_house_badge }}</span>{% endif %}
     <a{% if c.url %} href="{{ c.url }}"{% endif %}>{{ c.title }}</a>
   </h3>
-  <div class="fuente">{% if c.is_video %}<span class="sello sello-video" title="{{ t.video_label }}">▶</span>{% else %}{% set tier_label = t.tier1_label if c.seal_roman == 'I' else (t.tier2_label if c.seal_roman == 'II' else t.tier3_label) %}<span class="sello {{ c.seal_class }}" aria-hidden="true">{{ c.seal_roman }}</span><span class="tier-text">{{ c.seal_roman }} · {{ tier_label }}</span>{% endif %} {{ c.source_name }} <span class="sep">·</span> {{ c.date }}</div>
+  <div class="fuente">{% if c.is_video %}<span class="sello sello-video" title="{{ t.video_label }}">▶</span>{% else %}{% set tier_label = t.tier1_label if c.seal_roman == 'I' else (t.tier2_label if c.seal_roman == 'II' else t.tier3_label) %}<span class="sello {{ c.seal_class }}" aria-hidden="true">{{ c.seal_roman }}</span><span class="tier-text">{{ tier_label }}</span>{% endif %} <span>{{ c.source_name }}, {{ c.date }}</span></div>
   {% if c.snippet %}<p class="resumen">{{ c.snippet }}</p>{% endif %}
-  {% if c.related %}<p class="tambien">{{ also_in }}: {% for r in c.related %}<a href="{{ r.url }}">{{ r.source_name }}</a>{% if not loop.last %} <span class="sep">·</span> {% endif %}{% endfor %}{% if c.related_extra %} <span class="sep">·</span> +{{ c.related_extra }}{% endif %}</p>{% endif %}
+  {% if c.related %}<p class="tambien">{{ also_in }}: {% for r in c.related %}<a href="{{ r.url }}">{{ r.source_name }}</a>{% if not loop.last %}, {% endif %}{% endfor %}{% if c.related_extra %} y&nbsp;{{ c.related_extra }}&nbsp;más{% endif %}</p>{% endif %}
   <div class="carta-acciones">
     {% if c.has_resumen %}<button type="button" class="btn-mini btn-resumen" aria-expanded="false">{{ t.btn_resumen }}</button>{% endif %}
     {% if c.url %}<a class="btn-mini btn-original" href="{{ c.url }}" target="_blank" rel="noopener">{{ t.btn_original }}</a>{% endif %}
@@ -660,7 +660,6 @@
   .sello.t2{ color:#1c2330; background:radial-gradient(circle at 40% 35%, #DCE3EE, #A9B3C4); }
   .sello.t3{ color:#0f2a23; background:radial-gradient(circle at 40% 35%, #A6D4C5, #6E9C8D); }
   .sello.sello-video{ border:1px solid var(--cian); color:var(--cian); background:transparent; }
-  .sep{ color:rgba(217,184,95,.4); }
   .pill{ display:inline-flex; align-items:center; gap:6px; font-size:.72rem; letter-spacing:.14em;
     text-transform:uppercase; padding:3px 10px; border-radius:20px; border:1px solid rgba(94,230,224,.45);
     color:var(--cian-claro); background:rgba(94,230,224,.08); }
@@ -696,6 +695,8 @@
   .leyenda{ display:flex; justify-content:center; flex-wrap:wrap; gap:22px; margin:22px 0 16px;
     font-size:.78rem; color:var(--marfil-2); }
   .leyenda span{ display:flex; align-items:center; gap:8px; }
+  .nivel{ font-family:'Cinzel',serif; font-weight:500; color:var(--oro); }
+  .pie .enlaces{ display:flex; justify-content:center; flex-wrap:wrap; gap:4px 26px; }
   .punto{ width:10px; height:10px; border-radius:50%; }
   .punto.t1{ background:var(--tier1);} .punto.t2{ background:var(--tier2);} .punto.t3{ background:var(--tier3);}
   .pie .lema{ font-family:'Cormorant Garamond',serif; font-style:italic; color:var(--tenue); font-size:.95rem; }
@@ -784,11 +785,10 @@
   .onb--acerca .onb-panel{ max-width:760px; position:relative; }
   .onb--acerca .onb-cuerpo{ padding:8px 30px 28px; }
   #acerca-cerrar{ position:absolute; top:14px; right:16px; }
-  .acerca-lista{ margin:18px 0 0; padding:0; display:grid; gap:10px; list-style:none; }
-  .acerca-lista li{ position:relative; padding-left:22px; font-family:'Cormorant Garamond',serif;
+  .acerca-lista{ margin:18px 0 0; padding:0; list-style:none; }
+  .acerca-lista li{ padding:9px 0; border-top:1px solid rgba(217,184,95,.2); font-family:'Cormorant Garamond',serif;
     font-size:1.05rem; color:var(--marfil-2); line-height:1.38; }
-  .acerca-lista li::before{ content:""; position:absolute; left:0; top:.58em; width:7px; height:7px;
-    border-radius:50%; background:var(--oro); box-shadow:0 0 12px rgba(217,184,95,.65); }
+  .acerca-lista li:last-child{ border-bottom:1px solid rgba(217,184,95,.2); }
   .acerca-grafo{ margin:22px 0 8px; }
   .acerca-grafo-marco{ position:relative; aspect-ratio:16/9; overflow:hidden; border-radius:16px;
     border:1px solid rgba(217,184,95,.22); background:rgba(8,11,20,.55);
@@ -911,7 +911,7 @@
   <div class="lienzo-central fila">
     <div>
       <span class="marca">SIBYLLA</span>
-      <span class="marca-sub">quod est · quod erit</span>
+      <span class="marca-sub">quod est, quod erit</span>
     </div>
     {# Sesión (Fase social): oculta hasta que social.js carga Firebase
        (body.social-on). Fuera de nav.menu para verse en móvil sin abrir
@@ -1086,14 +1086,14 @@
   <div class="lienzo-central pie">
     <span class="marca">SIBYLLA</span>
     <div class="leyenda">
-      <span><span class="punto t1"></span> I · {{ t.tier1_label }}</span>
-      <span><span class="punto t2"></span> II · {{ t.tier2_label }}</span>
-      <span><span class="punto t3"></span> III · {{ t.tier3_label }}</span>
+      <span><span class="punto t1"></span><b class="nivel">I</b> {{ t.tier1_label }}</span>
+      <span><span class="punto t2"></span><b class="nivel">II</b> {{ t.tier2_label }}</span>
+      <span><span class="punto t3"></span><b class="nivel">III</b> {{ t.tier3_label }}</span>
     </div>
     <p class="lema">{{ t.footer_motto }}</p>
     <p class="lema"><a href="?boletin=temas" id="pie-boletin">{{ t.news_footer_link }}</a></p>
     {# Contacto como enlace mailto: legible para personas y para agentes. #}
-    <p class="lema">{% if contact_email %}<a href="mailto:{{ contact_email }}" id="pie-contacto">{{ contact_email }}</a> · {% endif %}<a href="privacidad.html" id="pie-privacidad">Privacidad</a></p>
+    <p class="lema enlaces">{% if contact_email %}<a href="mailto:{{ contact_email }}" id="pie-contacto">{{ contact_email }}</a> {% endif %}<a href="privacidad.html" id="pie-privacidad">Privacidad</a></p>
   </div>
 </footer>
 

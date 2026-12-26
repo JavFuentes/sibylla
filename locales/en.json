@@ -6,16 +6,16 @@
     "no_llm": "No LLM configured in .env. Using deterministic summary.",
     "llm_unavailable": "LLM unavailable ({error}). Using deterministic summary.",
     "summarizing": "Summarizing with {provider} ({model})…",
-    "result_line": "✅ {count} items · {mode} -> {path}",
+    "result_line": "✅ {count} items, {mode} -> {path}",
     "mode_ai": "AI",
     "mode_deterministic": "deterministic list",
     "web_generated": "🌐 Static web -> {path}"
   },
 
   "digest": {
-    "title": "# Sibylla — Summary ({topics})",
-    "generated": "_Generated {date} · {count} items after deduplication_",
-    "tier_footer": "Tiers: **T1** primary/peer-review · **T2** journalism · **T3** aggregator/discussion. Each item links to its original source.",
+    "title": "# Sibylla: Summary ({topics})",
+    "generated": "_Generated {date}, {count} items after deduplication_",
+    "tier_footer": "Tiers: **T1** primary/peer-review, **T2** journalism, **T3** aggregator/discussion. Each item links to its original source.",
     "no_date": "n/d",
     "also_in": "also in"
   },
@@ -24,7 +24,7 @@
     "lang_name": "English",
     "system_prompt": "You are Sibylla, an assistant that writes science and technology news summaries. ALWAYS write in {lang}. Strict rules:\n- Use ONLY the items I provide; do not invent facts, figures, or links.\n- Each story links to its source with real Markdown links taken from the 'url' field.\n- Group items covering the same news story into a single entry.\n- Mark confidence by tier: T1 = primary/peer-review (high), T2 = journalism (medium), T3 = aggregator/discussion (signal, unconfirmed).\n- If a story only appears in T3, say so ('under discussion / unconfirmed').\n- Prioritize what is important and recent. Be concise and easy to scan.\nReturn ONLY Markdown, no preamble.",
     "user_prompt": "Topic(s): {topics}\nDate: {date}\n\nWrite the summary. For each topic include 3-6 key stories. Per story: short bold title, 2-3 synthesis sentences in {lang}, links to the sources, and a confidence label.\n\nAvailable items (JSON):\n{items_json}",
-    "header": "# Sibylla — Summary ({topics})\n_Generated {date} · written by {provider}:{model} · {count} items analyzed_\n\n"
+    "header": "# Sibylla: Summary ({topics})\n_Generated {date}, written by {provider}:{model}, {count} items analyzed_\n\n"
   },
 
   "translate": {
@@ -43,7 +43,7 @@
   },
 
   "newsletter": {
-    "subject": "Sibylla · {title}", "subject_test": "[TEST] {subject}",
+    "subject": "Sibylla: {title}", "subject_test": "[TEST] {subject}",
     "destacada": "The signal of the day", "seleccion_editorial": "Editorial selection of the day",
     "en_breve": "In brief", "leer_original": "Read the original publication",
     "footer_baja": "Unsubscribe", "footer_gestion": "Change my topics",
@@ -51,7 +51,7 @@
   },
 
   "web": {
-    "page_title": "Sibylla — What is happening. What will happen.",
+    "page_title": "Sibylla: What is happening. What will happen.",
     "meta_description": "Sibylla gathers the most reliable science and technology sources, separates signal from noise, and shows you what is happening today in AI, medicine, space, physics, and more. Always linking to the original source.",
     "nav_present": "What's happening",
     "nav_github": "GitHub",
@@ -68,11 +68,11 @@
     "about_graph_note": "This graph shows the real code that decides what reaches the front page.",
     "about_github": "See rules on GitHub",
     "about_close": "Close About",
-    "hero_eyebrow": "Reads · filters · ranks · anticipates",
+    "hero_eyebrow": "Reads, filters, ranks, and anticipates",
     "hero_heading": "DECODING TOMORROW",
-    "hero_subtitle": "Sibylla gathers the most reliable science and technology sources, separates signal from noise, and shows you what is happening today — and what is brewing. Always linking to the original source.",
+    "hero_subtitle": "Sibylla gathers the most reliable science and technology sources, separates signal from noise, and shows you what is happening today and what is brewing. Always linking to the original source.",
     "hero_cta": "See what's happening",
-    "hero_timestamp": "Last reading · {date} · {count} signals across {sources} sources",
+    "hero_timestamp": "Last reading: {date} ({count} signals across {sources} sources)",
     "hero_stale": "Update delayed",
     "cards_selector": "Cards per topic",
     "cards_less": "Fewer cards",
@@ -91,11 +91,11 @@
     "section_heading": "What is happening",
     "section_subtitle": "Today's pulse in science and technology",
     "observes": "Sibylla observes",
-    "portal_subtitle": "your reporter · reads the present, anticipates the future",
-    "tier1_label": "primary / peer-reviewed",
+    "portal_subtitle": "your reporter: reads the present, anticipates the future",
+    "tier1_label": "primary or peer-reviewed",
     "tier2_label": "journalism",
-    "tier3_label": "aggregator / discussion",
-    "footer_motto": "Does not republish: detects the news and links to the original source. · sibylla.cl",
+    "tier3_label": "aggregator or discussion",
+    "footer_motto": "Does not republish: detects the news and links to the original source.",
     "voice": "I have read {count} signals across {sources} sources and sorted them by reliability; these are the ones that deserve your attention.",
     "no_date": "n/d",
     "also_in": "Also in",

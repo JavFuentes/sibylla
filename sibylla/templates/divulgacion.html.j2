@@ -5,7 +5,7 @@
   Los cambios solo tocan config/sources.yaml y sibylla/pipeline.py; el banner
   git (admin_base) avisa de cambios pendientes de commit.
 #}
-{% block titulo %}Sibylla · Divulgación{% endblock %}
+{% block titulo %}Sibylla: Divulgación{% endblock %}
 
 {% block styles %}
   .subhero{ padding:32px 0 8px; }
@@ -87,7 +87,7 @@
 {% block content %}
 <section class="subhero">
   <h1>Divulgación</h1>
-  <p>Canales de YouTube curados — <span class="total">{{ total }}</span> en producción</p>
+  <p>Canales de YouTube curados: <span class="total">{{ total }}</span> en producción</p>
 </section>
 
 <!-- ---- Alta de canal ---- -->
@@ -102,9 +102,9 @@
     </p>
     <div class="alta-form">
       <div class="campo entrada">
-        <label for="entrada">URL / @handle / UC…</label>
+        <label for="entrada">URL, @handle o UC…</label>
         <input type="text" id="entrada" name="entrada" required
-               placeholder="https://www.youtube.com/@canal  ·  @canal  ·  UCxxxxxxxxxxxxxxxxxxxxxx">
+               placeholder="https://www.youtube.com/@canal, @canal o UCxxxxxxxxxxxxxxxxxxxxxx">
       </div>
       <div class="campo nombre">
         <label for="nombre">Nombre (opcional)</label>

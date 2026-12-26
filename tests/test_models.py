@@ -309,3 +309,19 @@ def test_image_se_guarda():
         image="https://cdn.example.com/img.jpg",
     )
     assert it.image == "https://cdn.example.com/img.jpg"
+
+
+# ---------------------------------------------------------------------------
+# nombre_con_plataforma
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize("quien, plataforma, esperado", [
+    ("@georgetakei@universeodon.com", "Mastodon (Fediverso)", "@georgetakei@universeodon.com en Mastodon"),
+    ("@sibylla", "X (Twitter) API v2", "@sibylla en X"),
+    ("ScienceAlert", "Google News (búsqueda por tema)", "ScienceAlert (Google News)"),
+    ("Regenerative medicine", "PubMed (NCBI E-utilities)", "Regenerative medicine (PubMed)"),
+    ("", "PubMed (NCBI E-utilities)", "PubMed (NCBI E-utilities)"),
+    (None, "Bluesky (AT Protocol)", "Bluesky (AT Protocol)"),
+])
+def test_nombre_con_plataforma(quien, plataforma, esperado):
+    from sibylla.models import nombre_con_plataforma
+    assert nombre_con_plataforma(quien, plataforma) == esperado

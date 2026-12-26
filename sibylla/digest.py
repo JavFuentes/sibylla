@@ -17,7 +17,7 @@ def _meta_line(it: NewsItem, no_date: str) -> str:
     bits = [it.source_name, date, TIER_LABEL.get(it.tier, f"T{it.tier}")]
     if it.extra.get("points"):
         bits.append(f"▲{it.extra['points']} HN")
-    return " · ".join(b for b in bits if b)
+    return ", ".join(b for b in bits if b)
 
 
 def render_digest(items: list[NewsItem], topics: list[str], meta: dict,

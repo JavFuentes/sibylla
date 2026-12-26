@@ -1,10 +1,10 @@
 SIBYLLA
 {{ edicion.generado }}
 
-{% if respaldo_editorial %}{{ t.seleccion_editorial | upper }}{% else %}{{ t.destacada | upper }}{% endif %} · {{ destacada.section_label | upper }}
+{% if respaldo_editorial %}{{ t.seleccion_editorial | upper }}{% else %}{{ t.destacada | upper }}{% endif %}: {{ destacada.section_label | upper }}
 
 {{ destacada.title | wrap72 }}
-{{ destacada.source_name }} · {{ destacada.date }} · T{{ destacada.seal_roman }}
+{{ destacada.source_name }}, {{ destacada.date }} (sello {{ destacada.seal_roman }})
 
 {{ destacada.resumen | wrap72 }}
 
@@ -13,7 +13,7 @@ SIBYLLA
 {% if breves %}{{ t.en_breve | upper }}
 
 {% for card in breves %}{{ card.title | wrap72 }}
-{{ card.source_name }} · {{ card.section_label }} · T{{ card.seal_roman }}
+{{ card.source_name }}, {{ card.section_label }} (sello {{ card.seal_roman }})
 {{ card.url }}
 
 {% endfor %}{% endif %}{{ footer_motto }}

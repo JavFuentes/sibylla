@@ -26,7 +26,7 @@ import requests
 from dateutil import parser as dateparser
 
 from .config import ROOT, Source, get_youtube_api_key, load_social_config
-from .models import NewsItem, clean_text as _clean_text
+from .models import NewsItem, clean_text as _clean_text, nombre_con_plataforma
 from .net import safe_error
 
 log = logging.getLogger("sibylla")
@@ -382,7 +382,7 @@ def fetch_pubmed(source: Source, query: str, limit: int) -> list[NewsItem]:
             title=d.get("title", ""),
             url=f"https://pubmed.ncbi.nlm.nih.gov/{pmid}/",
             source_id=source.id,
-            source_name=f"{source.name} › {journal}".strip(" ›"),
+            source_name=nombre_con_plataforma(journal, source.name),
             tier=source.tier,
             published=_parse_date(d.get("sortpubdate") or d.get("pubdate", "")),
             summary=abstracts.get(pmid, ""),
@@ -429,7 +429,7 @@ def fetch_googlenews(source: Source, query: str, limit: int,
             title=e.get("title", ""),
             url=resolve_google_news_url(e.get("link", "")),
             source_id=source.id,
-            source_name=f"{source.name} › {publisher}".strip(" ›"),
+            source_name=nombre_con_plataforma(publisher, source.name),
             tier=source.tier,
             published=_from_struct(e.get("published_parsed")),
             summary="",  # la descripción de Google News solo repite el título; no aporta
@@ -743,7 +743,7 @@ def fetch_mastodon(source: Source, lens: dict, limit: int) -> list[NewsItem]:
             title=title,
             url=post_url,
             source_id=source.id,
-            source_name=f"{source.name} › @{username}" if username else source.name,
+            source_name=nombre_con_plataforma(username and f"@{username}", source.name),
             tier=source.tier,
             published=_parse_date(created),
             summary=text,
@@ -851,7 +851,7 @@ def fetch_bluesky(source: Source, lens: dict, limit: int) -> list[NewsItem]:
             title=title,
             url=post_url,
             source_id=source.id,
-            source_name=f"{source.name} › @{handle}" if handle else source.name,
+            source_name=nombre_con_plataforma(handle and f"@{handle}", source.name),
             tier=source.tier,
             published=_parse_date(created),
             summary=text,
@@ -909,7 +909,7 @@ def _fetch_house_mastodon(handle: str) -> list[NewsItem]:
             title=title,
             url=post_url,
             source_id="mastodon",
-            source_name=f"Mastodon › @{username}",
+            source_name=nombre_con_plataforma(f"@{username}", "Mastodon"),
             tier=3,
             published=_parse_date(created),
             summary=text,
@@ -960,7 +960,7 @@ def _fetch_house_bluesky(handle: str) -> list[NewsItem]:
             title=title,
             url=post_url,
             source_id="bluesky",
-            source_name=f"Bluesky › @{h}",
+            source_name=nombre_con_plataforma(f"@{h}", "Bluesky"),
             tier=3,
             published=_parse_date(created),
             summary=text,
@@ -1009,7 +1009,7 @@ def _x_house_from_cache(d: dict, handle: str) -> NewsItem:
     """Reconstruye un house item de X desde el JSON cacheado."""
     return NewsItem(
         title=d.get("title", ""), url=d.get("url", ""), source_id="x_twitter",
-        source_name=d.get("source_name", f"X › @{handle}"), tier=3,
+        source_name=nombre_con_plataforma(f"@{handle}", "X"), tier=3,
         published=_parse_date(d.get("published") or ""),
         summary=d.get("summary", ""), image=d.get("image"),
         extra={"kind": "post", "network": "x", "house": True,
@@ -1113,7 +1113,7 @@ def _fetch_house_x(handle: str, limit: int = 5) -> list[NewsItem]:
             title=(text[:90] + ("…" if len(text) > 90 else "")) or f"post {oid}",
             url=post_url,
             source_id="x_twitter",
-            source_name=f"X › @{handle_clean}",
+            source_name=nombre_con_plataforma(f"@{handle_clean}", "X"),
             tier=3,
             published=_parse_date(eff.get("created_at", "")),
             summary=text,
@@ -1322,7 +1322,7 @@ def fetch_x(source: Source, query: str, limit: int, monthly_budget: int,
             title=(text[:90] + ("…" if len(text) > 90 else "")) or f"post {tid}",
             url=post_url,
             source_id=source.id,
-            source_name=(f"{source.name} › @{username}" if username else source.name),
+            source_name=nombre_con_plataforma(username and f"@{username}", source.name),
             tier=source.tier,
             published=_parse_date(tw.get("created_at")),
             summary=text,

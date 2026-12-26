@@ -700,7 +700,9 @@ def test_render_html_pulido_accesible_de_portada():
     assert '<input type="checkbox" id="menu-toggle"' not in html
     assert '<h2 tabindex="-1">Frontera Digital</h2>' in html
     assert '<h3>' in html and '>A</a>' in html
-    assert 'I · primaria / revisada por pares' in html
+    assert '<b class="nivel">I</b> primaria o revisada por pares' in html
+    # Sin puntos medios como separador en ninguna parte visible de la portada.
+    assert '·' not in html.split('<body>', 1)[1]
     assert 'id="layout-status"' in html and 'aria-live="polite"' in html
     assert 'class="marca-tiempo" data-build="1"' in html
     assert 'Actualización atrasada' in html
@@ -745,3 +747,18 @@ def test_copy_static_assets_publica_acerca_grafo(tmp_path, monkeypatch):
     paths = web_mod._copy_static_assets()
 
     assert site_dir / "acerca-grafo.html" in paths
+
+
+@pytest.mark.parametrize("titulo, medio, esperado", [
+    ("Un ensayo clínico - ScienceAlert", "ScienceAlert", "Un ensayo clínico"),
+    ("Un ensayo clínico - ScienceAlert", "", "Un ensayo clínico - ScienceAlert"),
+    ("Chile - Perú: el partido", "ScienceAlert", "Chile - Perú: el partido"),
+])
+def test_titular_no_repite_el_medio_y_conserva_su_identidad(titulo, medio, esperado):
+    from sibylla.web import _card_id, _tarjeta
+    it = _item(title=titulo)
+    antes = _card_id(it)
+    it.extra["publisher"] = medio
+    card = _tarjeta(it, ["ene"] * 12, "s/f")
+    assert card["title"] == esperado
+    assert it.title == titulo and card["id"] == antes
